@@ -145,4 +145,11 @@ public partial class BankCatalogService
 
         return "";
     }
+    public BankCatalogEntry? FindByIban(string iban)
+    {
+        string clean = (iban ?? "").Replace(" ", "").ToUpperInvariant();
+        if (clean.Length < 12 || !clean.StartsWith("DE")) return null;
+        string blz = clean.Substring(4, 8);
+        return _entries.FirstOrDefault(e => e.Blz == blz);
+    }
 }
