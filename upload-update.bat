@@ -3,38 +3,42 @@ chcp 65001 > nul
 title KassenBlick Auto-Release
 
 :: ==========================================
-:: EINSTELLUNG (Hier einfach umschalten):
-:: DEV     = Version + Datum & Uhrzeit (z.B. v1.1-261215-2310)
-:: RELEASE = Saubere Version aus .csproj (z.B. v1.1)
+:: EINSTELLUNG (Hier einfach per :: umschalten):
+:: DEV     = Schreibt Version + Datum/Uhrzeit in .csproj (z.B. 1.1.261215-2315)
+:: RELEASE = Schreibt nur die saubere Version in .csproj (z.B. 1.1)
 :: ==========================================
 set MODE=DEV
 :: set MODE=RELEASE
 
 
-:: Liest die Basis-Version aus der .csproj (z.B. 1.1) und baut den Tag zusammen
-for /f "delims=" %%i in ('powershell -NoProfile -Command "$xml = [xml](Get-Content 'KassenBlick.UI\KassenBlick.UI.csproj'); $ver = ($xml.Project.PropertyGroup.Version, $xml.Project.PropertyGroup.VersionPrefix, $xml.Project.PropertyGroup.AssemblyVersion, '1.1' | Where-Object { $_ } | Select-Object -First 1).Trim(); if ('%MODE%' -eq 'DEV') { $date = Get-Date -Format 'yyMMdd-HHmm'; Write-Output ('v' + $ver + '-' + $date) } else { Write-Output ('v' + $ver) }"') do set version=%%i
+:: Liest die Basis-Version aus .csproj, haengt im DEV-Modus Datum/Uhrzeit an und SCHREIBT es in die .csproj zurueck
+for /f "delims=" %%i in ('powershell -NoProfile -Command "$file = 'KassenBlick.UI\KassenBlick.UI.csproj'; [xml]$xml = Get-Content $file; $pg = $xml.Project.PropertyGroup | Select-Object -First 1; $raw = if ($pg.Version) { $pg.Version.Trim() } else { '1.1' }; $base = ($raw -split '-')[0]; if ($base -match '^(\d+\.\d+)') { $base = $matches[1] }; if ('%MODE%' -eq 'DEV') { $date = Get-Date -Format 'yyMMdd-HHmm'; $newVer = $base + '.' + $date } else { $newVer = $base }; if ($pg.Version) { $pg.Version = $newVer } else { $el = $xml.CreateElement('Version'); $el.InnerText = $newVer; $pg.AppendChild($el) | Out-Null }; $xml.Save((Resolve-Path $file).Path); Write-Output $newVer"') do set fullver=%%i
+
+set tag=v%fullver%
 
 echo ==========================================
-echo  Modus:   %MODE%
-echo  Release: %version%
+echo  Modus:            %MODE%
+echo  In .csproj geschrieben: %fullver%
+echo  GitHub-Tag:       %tag%
 echo ==========================================
 echo.
 
-echo [1/4] Speichere alle aktuellen Aenderungen...
+echo [1/4] Speichere alle Aenderungen (inkl. aktualisierter .csproj)...
 git add .
-git commit -m "Update fuer %version%"
+git commit -m "Build %tag%"
 
 echo [2/4] Lade Code auf GitHub hoch...
 git push
 
-echo [3/4] Erstelle Release-Markierung %version%...
-git tag %version%
+echo [3/4] Erstelle Release-Markierung %tag%...
+git tag %tag%
 
 echo [4/4] Starte GitHub-Build...
-git push origin %version%
+git push origin %tag%
 
 echo.
 echo ==========================================
-echo  FERTIG! %version% wird auf GitHub gebaut.
+echo  FERTIG! %tag% ist in der .csproj gespeichert
+echo  und wird jetzt auf GitHub gebaut.
 echo ==========================================
 pause

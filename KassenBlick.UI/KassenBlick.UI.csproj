@@ -1,21 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-	  <!-- hier Version hochzählen -->
-	  <!-- dann im Terminal ".\Neues_Release.ps1" ausführen	-->
-	 <Version>1.0.1002</Version>
+    <!-- hier Version hochzählen -->
+    <!-- dann im Terminal ".\Neues_Release.ps1" ausführen	-->
+    <Version>1.0.261215-2313</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-	<AssemblyName>KassenBlick.UI</AssemblyName>
-	<RootNamespace>KassenBlick.UI</RootNamespace>
-	<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <AssemblyName>KassenBlick.UI</AssemblyName>
+    <RootNamespace>KassenBlick.UI</RootNamespace>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
   </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\KassenBlick.Core\KassenBlick.Core.csproj" />
-	<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
   </ItemGroup>
-	
 </Project>
