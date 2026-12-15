@@ -38,13 +38,18 @@ public class FinTsImportService
         var messages = new List<string>();
         var debugLog = new StringBuilder();
 
+        string targetUrl = string.IsNullOrWhiteSpace(first.FinTsUrl)
+            ? BankCatalogService.InferFinTsUrlFromBlz(first.Blz)
+            : first.FinTsUrl.Trim();
+
         string firstCleanIban = first.Iban.Replace(" ", "").ToUpperInvariant();
         var details = new ConnectionDetails
         {
             Blz = int.Parse(first.Blz),
-            Url = first.FinTsUrl,
+            Url = targetUrl,
             UserId = finTsUserId.Trim(),
             Pin = onlineBankingPin,
+            HbciVersion = 300,
             Iban = firstCleanIban,
             Bic = first.Bic,
             Account = firstCleanIban.Length == 22 ? firstCleanIban.Substring(12, 10).TrimStart('0') : ""
