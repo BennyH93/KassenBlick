@@ -1,0 +1,85 @@
+﻿using System;
+
+namespace KassenBlick.Core.Models;
+
+public enum BookingStatus
+{
+    Draft = 0,      // Offen / in Bearbeitung (darf noch editiert werden)
+    Locked = 1      // GoBD-festgeschrieben (unveränderbar, Korrekturen nur via Storno/Gegenbuchung)
+}
+
+public class TransactionEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string BankAccountId { get; set; } = "";
+
+    // Eindeutige Bank-Referenz (verhindert doppelte Imports bei FinTS & CSV)
+    public string ExternalTransactionHash { get; set; } = "";
+
+    public DateTime BookingDate { get; set; } = DateTime.Today;
+    public DateTime ValueDate { get; set; } = DateTime.Today;
+    public decimal Amount { get; set; } // Positiv = Einnahme, Negativ = Ausgabe
+    public bool IsExpense => Amount < 0;
+
+
+    public string PartnerName { get; set; } = "";
+    public string PartnerIban { get; set; } = "";
+    public string Purpose { get; set; } = ""; // Verwendungszweck
+
+    // Vereins-Zuordnung
+    public string CategoryId { get; set; } = "";
+    public string Sphere { get; set; } = "";
+    public string CategoryName { get; set; } = "";
+    public string Department { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public DateTime? InvoiceDate { get; set; }
+    public string DocumentType { get; set; } = "";
+
+    // Freigabe-Workflow (aus weitergeleiteter E-Mail oder manuell)
+    public string ApprovedBy { get; set; } = ""; // z. B. "Bereitschaftsleitung (bereitschaft@...)"
+    public string InternalNotes { get; set; } = "";
+    public bool IsEigenbeleg { get; set; } = false;
+
+    // GoBD-Festschreibung & Storno-Verknüpfung
+    public BookingStatus Status { get; set; } = BookingStatus.Draft;
+    public DateTime? LockedAt { get; set; }
+    public string LockedBy { get; set; } = "";
+    public string StornoOfTransactionId { get; set; } = ""; // Falls dies eine Storno-Gegenbuchung ist
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public string PartnerBic { get; set; } = "";
+    public string BookingText { get; set; } = "";
+    public string EndToEndId { get; set; } = "";
+    public string MandateId { get; set; } = "";
+    public string CustomerRef { get; set; } = "";
+    public string UltimatePartnerName { get; set; } = "";
+    public bool IsStorno { get; set; }
+    public string RawBankData { get; set; } = "";
+    public bool HasActiveAttachment { get; set; }
+
+    public bool IsFiled =>
+        (HasActiveAttachment || IsEigenbeleg) &&
+        !string.IsNullOrWhiteSpace(ApprovedBy) &&
+        !string.IsNullOrWhiteSpace(Department) &&
+        !string.IsNullOrWhiteSpace(CategoryId);
+
+    public string FiledCheckmark => IsFiled ? "✔" : "";
+
+    public string FiledTooltip
+    {
+        get
+        {
+            if (IsFiled) return "Vollständig abgelegt (Beleg, Freigabe, Bereich & Kategorie vorhanden)";
+            var missing = new System.Collections.Generic.List<string>();
+            if (!HasActiveAttachment && !IsEigenbeleg) missing.Add("Beleg");
+            if (string.IsNullOrWhiteSpace(ApprovedBy)) missing.Add("Freigabe");
+            if (string.IsNullOrWhiteSpace(Department)) missing.Add("Bereich");
+            if (string.IsNullOrWhiteSpace(CategoryId)) missing.Add("Kategorie");
+            return "Noch offen – fehlt: " + string.Join(", ", missing);
+        }
+    }
+
+
+}

@@ -1,0 +1,370 @@
+﻿using KassenBlick.Core.Documents;
+using KassenBlick.Core.Models;
+using KassenBlick.Core.Security;
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using UglyToad.PdfPig;
+using Windows.Data.Pdf;
+using Windows.Storage;
+using Windows.Storage.Streams;
+
+namespace KassenBlick.UI;
+
+public partial class ReceiptCaptureWindow : Window
+{
+    private readonly string _localSourceFilePath;
+    private readonly TransactionEntry? _fixedTransaction;
+    private readonly string? _inboxRelativePath;
+    private Windows.Data.Pdf.PdfDocument? _pdfDoc;
+
+    private uint _currentPageIndex;
+
+    public bool WasArchived { get; private set; }
+    public bool WasSkipped { get; private set; }
+
+    public ReceiptCaptureWindow(string localSourceFilePath, TransactionEntry? fixedTransaction = null, string? inboxRelativePath = null)
+    {
+        InitializeComponent();
+        WindowStateHelper.Attach(this, "ReceiptCaptureWindow");
+        _localSourceFilePath = localSourceFilePath;
+        _fixedTransaction = fixedTransaction;
+        _inboxRelativePath = inboxRelativePath;
+
+        CmbDocType.ItemsSource = AppSession.Config.DocumentTypes;
+        CmbDepartment.ItemsSource = AppSession.Config.Departments;
+        CmbCategory.ItemsSource = AppSession.Config.Categories.Where(c => c.IsActive).ToList();
+
+        Loaded += async (_, _) => await InitializePreviewAndFieldsAsync();
+    }
+
+    private async Task InitializePreviewAndFieldsAsync()
+    {
+        var fi = new FileInfo(_localSourceFilePath);
+        TxtSourceTitle.Text = fi.Name;
+        TxtSourceSub.Text = !string.IsNullOrWhiteSpace(_inboxRelativePath)
+            ? $"Quelle: Überwachte Ablage ({_inboxRelativePath}) • {fi.Length / 1024.0:N1} KB"
+            : $"Quelle: Lokale Datei • {fi.Length / 1024.0:N1} KB";
+
+        // 1. Duplikat-Prüfung per SHA-256
+        string sha = VaultService.ComputeFileSha256(_localSourceFilePath);
+        var dup = AppSession.Repo!.FindAttachmentBySha256(sha);
+        if (dup != null)
+        {
+            BannerDuplicate.Visibility = Visibility.Visible;
+            TxtDuplicateWarning.Text = $"⚠ Achtung Duplikat: Diese Datei liegt bereits im Archiv als '{dup.StoredFileName}' ({dup.RelativeFilePath}).";
+        }
+
+        // 2. Modus-Anzeige (Feste Buchung vs. Überwachte Ablage)
+        if (_fixedTransaction != null)
+        {
+            PanelActionsFixedTx.Visibility = Visibility.Visible;
+            PanelActionsInbox.Visibility = Visibility.Collapsed;
+            TxtContextInfo.Text = $"Zuordnung zu Buchung vom {_fixedTransaction.BookingDate:dd.MM.yyyy}: {_fixedTransaction.PartnerName} ({_fixedTransaction.Amount:N2} €)";
+        }
+        else
+        {
+            PanelActionsFixedTx.Visibility = Visibility.Collapsed;
+            PanelActionsInbox.Visibility = Visibility.Visible;
+            TxtContextInfo.Text = "Neuer Beleg aus der Ablage: Prüfe die erkannten Daten und ordne ihn einer Buchung zu – oder erfasse ihn vorab als offenen Beleg.";
+        }
+
+        // 3. Felder intelligent vorausfüllen (Buchung + E-Rechnung/PDF)
+        var extracted = DocumentTextExtractor.AnalyzeFile(
+            _localSourceFilePath,
+            AppSession.Config.VereinName,
+            AppSession.Config.OwnOrganizationAliases);
+
+        bool isExpense = _fixedTransaction != null
+            ? _fixedTransaction.Amount < 0
+            : (extracted.SuggestedIsExpense ?? !extracted.DetectedDocumentType.Equals("Spendenbescheinigung", StringComparison.OrdinalIgnoreCase));
+
+        CmbDirection.SelectedIndex = isExpense ? 0 : 1;
+        DpDocumentDate.SelectedDate = extracted.DetectedDate ?? _fixedTransaction?.BookingDate ?? DateTime.Today;
+        TxtPartner.Text = !string.IsNullOrWhiteSpace(_fixedTransaction?.PartnerName)
+            ? _fixedTransaction.PartnerName
+            : extracted.SuggestedSenderOrApprover;
+        TxtInvoiceNumber.Text = !string.IsNullOrWhiteSpace(extracted.DetectedInvoiceNumber)
+            ? extracted.DetectedInvoiceNumber
+            : (_fixedTransaction?.InvoiceNumber ?? "");
+        CmbDocType.Text = extracted.DetectedDocumentType;
+
+        decimal? amount = extracted.DetectedAmount ?? (_fixedTransaction != null ? Math.Abs(_fixedTransaction.Amount) : null);
+        TxtAmount.Text = amount.HasValue ? amount.Value.ToString("0.00", CultureInfo.CurrentCulture) : "";
+        TxtPurpose.Text = !string.IsNullOrWhiteSpace(_fixedTransaction?.Purpose)
+            ? _fixedTransaction.Purpose
+            : extracted.SuggestedPurpose;
+        TxtNotes.Text = _fixedTransaction?.InternalNotes ?? "";
+
+        if (extracted.DetectedCandidates?.Count > 0)
+        {
+            PanelDetectedChips.Visibility = Visibility.Visible;
+            TxtDetectedSummary.Text = string.Join("\n", extracted.DetectedCandidates);
+        }
+
+
+        if (!string.IsNullOrWhiteSpace(_fixedTransaction?.Department))
+            CmbDepartment.SelectedItem = _fixedTransaction.Department;
+        if (!string.IsNullOrWhiteSpace(_fixedTransaction?.CategoryId))
+            CmbCategory.SelectedItem = AppSession.Config.Categories.FirstOrDefault(c => c.Id == _fixedTransaction.CategoryId);
+
+        UpdateTargetPathPreview();
+
+        // 4. Vorschau laden (PDF / Bild / Text)
+        await LoadDocumentPreviewAsync(extracted.FullText);
+    }
+
+    private async Task LoadDocumentPreviewAsync(string extractedText)
+    {
+        string ext = Path.GetExtension(_localSourceFilePath).ToLowerInvariant();
+        if (ext == ".pdf")
+        {
+            PdfWebView.Visibility = Visibility.Visible;
+            ScrollImagePreview.Visibility = Visibility.Collapsed;
+            TxtTextPreview.Visibility = Visibility.Collapsed;
+
+            string userDataFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "KassenBlick", "WebView2Cache");
+            var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            await PdfWebView.EnsureCoreWebView2Async(env);
+            PdfWebView.Source = new Uri(Path.GetFullPath(_localSourceFilePath));
+        }
+        else if (ext is ".png" or ".jpg" or ".jpeg" or ".bmp")
+        {
+            PdfWebView.Visibility = Visibility.Collapsed;
+            ScrollImagePreview.Visibility = Visibility.Visible;
+            TxtTextPreview.Visibility = Visibility.Collapsed;
+
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.UriSource = new Uri(_localSourceFilePath);
+            bmp.EndInit();
+            ImgPreview.Source = bmp;
+        }
+        else
+        {
+            PdfWebView.Visibility = Visibility.Collapsed;
+            ScrollImagePreview.Visibility = Visibility.Collapsed;
+            TxtTextPreview.Visibility = Visibility.Visible;
+            TxtTextPreview.Text = string.IsNullOrWhiteSpace(extractedText) ? "(Keine Vorschau verfügbar)" : extractedText;
+        }
+    }
+
+    private void MetaField_Changed(object? sender, EventArgs e) => UpdateTargetPathPreview();
+
+    private void UpdateTargetPathPreview()
+    {
+        if (!IsLoaded || TxtTargetPathPreview == null) return;
+        DateTime date = DpDocumentDate.SelectedDate ?? DateTime.Today;
+        bool isExpense = CmbDirection.SelectedIndex == 0;
+        string partner = TxtPartner.Text.Trim();
+        string invNr = TxtInvoiceNumber.Text.Trim();
+        string docType = string.IsNullOrWhiteSpace(CmbDocType.Text) ? "Rechnung" : CmbDocType.Text.Trim();
+
+        var previewTx = new TransactionEntry
+        {
+            BookingDate = date,
+            ValueDate = date,
+            Amount = isExpense ? -1m : 1m,
+            PartnerName = partner,
+            InvoiceNumber = invNr
+        };
+
+        TxtTargetPathPreview.Text = ReceiptPathBuilder.BuildRelativeReceiptPath(
+            AppSession.Config, previewTx, "BXXXX", _localSourceFilePath, docType, invNr);
+    }
+
+    private async void BtnSaveToFixedTx_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fixedTransaction == null) return;
+        await ArchiveAsync(_fixedTransaction);
+    }
+
+    private async void BtnAssignToTxFromInbox_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedTx = PromptSelectTransaction();
+        if (selectedTx == null) return;
+        await ArchiveAsync(selectedTx);
+    }
+
+    private async void BtnPreCapture_Click(object sender, RoutedEventArgs e)
+    {
+        await ArchiveAsync(null);
+    }
+
+    private void BtnSkipInbox_Click(object sender, RoutedEventArgs e)
+    {
+        WasSkipped = true;
+        DialogResult = false;
+        Close();
+    }
+
+    private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    private async Task ArchiveAsync(TransactionEntry? targetTx)
+    {
+        try
+        {
+            DateTime docDate = DpDocumentDate.SelectedDate ?? DateTime.Today;
+            bool isExpense = CmbDirection.SelectedIndex == 0;
+            string partner = TxtPartner.Text.Trim();
+            string invNr = TxtInvoiceNumber.Text.Trim();
+            string docType = string.IsNullOrWhiteSpace(CmbDocType.Text) ? "Rechnung" : CmbDocType.Text.Trim();
+            string purpose = TxtPurpose.Text.Trim();
+            string notes = TxtNotes.Text.Trim();
+            string dept = CmbDepartment.SelectedItem as string ?? "";
+            var cat = CmbCategory.SelectedItem as BookingCategory;
+            decimal? amount = decimal.TryParse(TxtAmount.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, out decimal parsed)
+                ? parsed
+                : null;
+
+            await AppSession.RefreshStorageTokenIfNeededAsync();
+            await AppSession.ReceiptStorage!.ArchiveReceiptWithMetadataAsync(
+                _localSourceFilePath, targetTx, docDate, isExpense,
+                partner, invNr, docType, purpose, notes, dept, cat?.Id ?? "", amount,
+                AppSession.CurrentActor, allowDuplicate: BannerDuplicate.Visibility == Visibility.Visible);
+
+            // Fehlende Metadaten auf Wunsch direkt in die Ziel-Buchung übernehmen
+            if (targetTx != null)
+            {
+                bool txChanged = false;
+                if (string.IsNullOrWhiteSpace(targetTx.InvoiceNumber) && !string.IsNullOrWhiteSpace(invNr)) { targetTx.InvoiceNumber = invNr; txChanged = true; }
+                if (string.IsNullOrWhiteSpace(targetTx.Department) && !string.IsNullOrWhiteSpace(dept)) { targetTx.Department = dept; txChanged = true; }
+                if (string.IsNullOrWhiteSpace(targetTx.CategoryId) && cat != null) { targetTx.CategoryId = cat.Id; targetTx.CategoryName = cat.Name; targetTx.Sphere = cat.Sphere; txChanged = true; }
+                if (!string.IsNullOrWhiteSpace(notes) && !targetTx.InternalNotes.Contains(notes))
+                {
+                    targetTx.InternalNotes = string.IsNullOrWhiteSpace(targetTx.InternalNotes) ? notes : $"{targetTx.InternalNotes} | {notes}";
+                    txChanged = true;
+                }
+                if (txChanged) AppSession.Repo!.SaveTransaction(targetTx, AppSession.CurrentActor);
+            }
+
+            // Wenn aus überwachter Ablage: Quelldatei nach erfolgreicher Archivierung aus Ablage entfernen
+            if (!string.IsNullOrWhiteSpace(_inboxRelativePath))
+                await AppSession.Storage!.DeleteFileAsync(_inboxRelativePath);
+
+            await AppSession.Sync!.PushAfterSaveAsync();
+            WasArchived = true;
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Fehler beim Archivieren des Belegs", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private TransactionEntry? PromptSelectTransaction()
+    {
+        var allTx = AppSession.Repo!.SearchTransactions();
+        decimal? targetAmt = decimal.TryParse(TxtAmount.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, out decimal a) ? a : null;
+
+        // Passende Beträge nach oben sortieren, damit die richtige Buchung sofort sichtbar ist
+        var sorted = allTx
+            .OrderBy(t => targetAmt.HasValue ? Math.Abs(Math.Abs(t.Amount) - targetAmt.Value) : 999999m)
+            .ThenByDescending(t => t.BookingDate)
+            .ToList();
+
+        var picker = new Window
+        {
+            Title = "Ziel-Buchung auswählen",
+            Width = 680,
+            Height = 460,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        var root = new Grid { Margin = new Thickness(14) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var searchBox = new TextBox { Height = 30, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 0, 0, 8), ToolTip = "Nach Empfänger, Betrag oder Zweck filtern..." };
+        Grid.SetRow(searchBox, 0);
+        root.Children.Add(searchBox);
+
+        var list = new ListBox { ItemsSource = sorted };
+        list.ItemTemplate = new DataTemplate();
+        Grid.SetRow(list, 1);
+        root.Children.Add(list);
+
+        searchBox.TextChanged += (_, _) =>
+        {
+            string q = searchBox.Text.Trim();
+            list.ItemsSource = string.IsNullOrEmpty(q)
+                ? sorted
+                : sorted.Where(t => t.PartnerName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                    t.Purpose.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                    t.Amount.ToString("N2").Contains(q)).ToList();
+        };
+
+        // Kompakte Anzeigezeile pro Buchung (nur der Betrag farbig, Rest ruhig in Schwarz)
+        list.DisplayMemberPath = null;
+
+        var rowPanel = new FrameworkElementFactory(typeof(StackPanel));
+        rowPanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        rowPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 5, 4, 5));
+
+        var txtDate = new FrameworkElementFactory(typeof(TextBlock));
+        txtDate.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("BookingDate") { StringFormat = "{0:dd.MM.yyyy}  |  " });
+        txtDate.SetValue(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Black);
+
+        var txtAmount = new FrameworkElementFactory(typeof(TextBlock));
+        txtAmount.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Amount") { StringFormat = "{0,10:N2} €", ConverterCulture = CultureInfo.CurrentCulture });
+        txtAmount.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Amount") { Converter = new TxAmountColorConverter() });
+        txtAmount.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        txtAmount.SetValue(TextBlock.MinWidthProperty, 85.0);
+        txtAmount.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Right);
+
+        var txtInfo = new FrameworkElementFactory(typeof(TextBlock));
+        txtInfo.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(".") { Converter = new TxDetailsOnlyConverter() });
+        txtInfo.SetValue(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Black);
+
+        rowPanel.AppendChild(txtDate);
+        rowPanel.AppendChild(txtAmount);
+        rowPanel.AppendChild(txtInfo);
+
+        list.ItemTemplate = new DataTemplate { VisualTree = rowPanel };
+
+
+        var btnOk = new Button { Content = "Auswählen & Zuordnen", Width = 175, Height = 34, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), IsDefault = true };
+        btnOk.Click += (_, _) => { if (list.SelectedItem != null) picker.DialogResult = true; };
+        list.MouseDoubleClick += (_, _) => { if (list.SelectedItem != null) picker.DialogResult = true; };
+        Grid.SetRow(btnOk, 2);
+        root.Children.Add(btnOk);
+
+        picker.Content = root;
+        return picker.ShowDialog() == true ? list.SelectedItem as TransactionEntry : null;
+    }
+
+    private sealed class TxDetailsOnlyConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is TransactionEntry t
+                ? $"  |  {t.PartnerName} – {t.Purpose}"
+                : "";
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+    private sealed class TxAmountColorConverter : System.Windows.Data.IValueConverter
+    {
+        private static readonly System.Windows.Media.SolidColorBrush RedBrush =
+            new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#DC2626"));
+        private static readonly System.Windows.Media.SolidColorBrush GreenBrush =
+            new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#059669"));
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is decimal amt && amt < 0 ? RedBrush : GreenBrush;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+}

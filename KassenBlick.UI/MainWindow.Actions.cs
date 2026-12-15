@@ -1,0 +1,381 @@
+﻿using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using KassenBlick.Core.Banking;
+using KassenBlick.Core.Models;
+using Microsoft.Win32;
+
+namespace KassenBlick.UI;
+
+public partial class MainWindow
+{
+    private async void ListAttachments_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ListAttachments.SelectedItem is not ReceiptAttachment att) return;
+        await AppSession.RefreshStorageTokenIfNeededAsync();
+        byte[] data = await AppSession.Storage!.ReadFileBytesAsync(att.RelativeFilePath);
+        string tempFile = Path.Combine(Path.GetTempPath(), Path.GetFileName(att.RelativeFilePath));
+        await File.WriteAllBytesAsync(tempFile, data);
+        Process.Start(new ProcessStartInfo(tempFile) { UseShellExecute = true });
+    }
+
+    private void BtnAddAccount_Click(object sender, RoutedEventArgs e)
+    {
+        var setup = new BankSetupWindow { Owner = this };
+        if (setup.ShowDialog() == true)
+            ReloadAccounts();
+    }
+
+    private async void BtnRemoveAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedAccount == null) return;
+        if (MessageBox.Show($"Konto '{_selectedAccount.DisplayName}' wirklich entfernen?",
+            "Konto entfernen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        _selectedAccount.IsActive = false;
+        AppSession.Repo!.UpsertBankAccount(_selectedAccount, AppSession.CurrentActor);
+        AppSession.Vault.RemoveBankPin($"{_selectedAccount.Blz}_{_selectedAccount.FinTsUserId}");
+        await AppSession.Sync!.PushAfterSaveAsync();
+
+        _selectedAccount = null;
+        GridTransactions.ItemsSource = null;
+        TxtAccountBalance.Text = "Saldo: 0,00 EUR";
+        ReloadAccounts();
+        TxtStatusBar.Text = "Konto wurde entfernt.";
+    }
+
+    private void BtnManageAccounts_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new ManageAccountsWindow { Owner = this };
+        if (dlg.ShowDialog() == true)
+            ReloadAccounts();
+    }
+
+    private async void BtnSyncBank_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedAccount == null || _selectedAccount.Type == AccountType.Barkasse)
+        {
+            MessageBox.Show("Bitte zuerst ein Girokonto auswählen.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        // Alle aktiven Konten desselben Bankzugangs (BLZ + Anmeldename) bündeln
+        var sameLoginAccounts = AppSession.Repo!.GetAllBankAccounts()
+            .Where(a => a.Type == AccountType.Girokonto
+                        && a.Blz == _selectedAccount.Blz
+                        && a.FinTsUserId == _selectedAccount.FinTsUserId)
+            .ToList();
+
+        string vaultKey = $"{_selectedAccount.Blz}_{_selectedAccount.FinTsUserId}";
+        string? pin = AppSession.Vault.GetValidBankPin(vaultKey);
+
+        if (string.IsNullOrEmpty(pin))
+        {
+            var (enteredPin, saveFor7Days) = PromptBankPinDialog(
+                "Online-Banking PIN",
+                $"PIN für {sameLoginAccounts.Count} Konto/Konten ({_selectedAccount.BankName}) eingeben:");
+
+            if (string.IsNullOrEmpty(enteredPin)) return;
+            pin = enteredPin;
+
+            if (saveFor7Days)
+                AppSession.Vault.SaveBankPinFor7Days(vaultKey, pin);
+        }
+
+        var progressWin = CreateBankSyncProgressWindow(sameLoginAccounts.Count, _selectedAccount.BankName);
+        progressWin.Show();
+
+        try
+        {
+            TxtStatusBar.Text = $"Umsätze werden abgerufen ({sameLoginAccounts.Count} Konto/Konten)...";
+            var importer = new FinTsImportService(AppSession.Repo!);
+            var summary = await importer.SyncAccountsForLoginAsync(
+                sameLoginAccounts,
+                pin,
+                AppSession.Config.Categories,
+                msg => Dispatcher.InvokeAsync(() => PromptInput("TAN-Freigabe", msg, "")).Task,
+                AppSession.CurrentActor);
+
+            await AppSession.Sync!.PushAfterSaveAsync();
+            UpdateSyncStatusBar();
+            ReloadAccounts();
+
+            progressWin.Close();
+            TxtStatusBar.Text = $"Bankabruf erfolgreich: {summary.ImportedCount} neue Umsätze abgerufen.";
+
+            if (AppSession.Config.ShowFinTsDebugLog)
+                ShowTempLog("FinTS Übertragungsprotokoll (Debug)", summary.RawDebugLog);
+            else
+                MessageBox.Show($"Bankabruf erfolgreich!\n\nEs wurden {summary.ImportedCount} neue Umsätze abgerufen.",
+                    "Bankabruf abgeschlossen", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            progressWin.Close();
+
+            if (ex.Message.Contains("9942") || ex.Message.Contains("9931") ||
+                ex.Message.Contains("gesperrt", StringComparison.OrdinalIgnoreCase))
+            {
+                AppSession.Vault.RemoveBankPin(vaultKey);
+                MessageBox.Show(
+                    "Dein Online-Banking-Zugang wurde von der Bank wegen mehrfacher falscher PIN-Eingabe vorläufig gesperrt (Bankcode 9942).\n\n" +
+                    "So entsperrst du den Zugang:\n" +
+                    "1. Öffne dein Online-Banking im Browser oder in deiner Banking-App.\n" +
+                    "2. Melde dich dort einmalig an (ggf. mit TAN-Bestätigung).\n" +
+                    "3. Starte danach den Bankabruf hier erneut.\n\n" +
+                    "Hinweis: Eine eventuell gespeicherte PIN wurde aus Sicherheitsgründen automatisch gelöscht.",
+                    "Online-Banking vorläufig gesperrt (9942)",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (ex.Message.Contains("PIN", StringComparison.OrdinalIgnoreCase))
+                AppSession.Vault.RemoveBankPin(vaultKey);
+
+            MessageBox.Show($"Bankabruf fehlgeschlagen:\n\n{ex.Message}", "Bankabruf-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private Window CreateBankSyncProgressWindow(int accountCount, string bankName)
+    {
+        var win = new Window
+        {
+            Title = "Bankabruf aktiv",
+            Width = 380,
+            Height = 145,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStyle = WindowStyle.ToolWindow
+        };
+        var sp = new StackPanel { Margin = new Thickness(18), VerticalAlignment = VerticalAlignment.Center };
+        sp.Children.Add(new TextBlock
+        {
+            Text = $"Umsätze werden abgerufen ({accountCount} Konto/Konten – {bankName})...",
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+        sp.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 16 });
+        win.Content = sp;
+        return win;
+    }
+
+    private static (string Pin, bool SaveFor7Days) PromptBankPinDialog(string title, string label)
+    {
+        var win = new Window { Title = title, Width = 440, Height = 225, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize };
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        sp.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+
+        var pb = new PasswordBox { Height = 30, Padding = new Thickness(6, 4, 6, 4) };
+        sp.Children.Add(pb);
+
+        var chk = new CheckBox
+        {
+            Content = "Online-Banking-PIN auf eigene Verantwortung für 7 Tage verschlüsselt merken",
+            Margin = new Thickness(0, 10, 0, 0),
+            FontSize = 12
+        };
+        sp.Children.Add(chk);
+
+        var btn = new Button { Content = "Abruf starten", Width = 110, Height = 32, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0), IsDefault = true };
+        btn.Click += (_, _) => win.DialogResult = true;
+        sp.Children.Add(btn);
+
+        win.Content = sp;
+        pb.Focus();
+        return win.ShowDialog() == true ? (pb.Password, chk.IsChecked == true) : ("", false);
+    }
+
+    private async void BtnImportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedAccount == null) return;
+        var dlg = new OpenFileDialog { Filter = "Bank-CSV|*.csv|Alle Dateien|*.*" };
+        if (dlg.ShowDialog() != true) return;
+
+        var importer = new CsvBankImporter(AppSession.Repo!);
+        var (imported, duplicates) = importer.ImportCsvFile(dlg.FileName, _selectedAccount, AppSession.CurrentActor);
+        await AppSession.Sync!.PushAfterSaveAsync();
+        ReloadTransactions();
+        TxtStatusBar.Text = $"CSV-Import: {imported} neue Buchungen, {duplicates} Duplikate übersprungen.";
+    }
+
+    private async void BtnExportAudit_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog { Filter = "ZIP-Archiv|*.zip", FileName = $"KassenBlick_Pruefungspaket_{DateTime.Today.Year}.zip" };
+        if (dlg.ShowDialog() != true) return;
+
+        await AppSession.Exporter!.ExportKassenprueferZipAsync(dlg.FileName, AppSession.Config.VereinName, DateTime.Today.Year, _selectedAccount?.Id);
+        TxtStatusBar.Text = "Kassenprüfer-ZIP erfolgreich erstellt.";
+        MessageBox.Show("Kassenprüfer-Paket wurde erstellt!", "Export fertig", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private static string PromptInput(string title, string label, string defaultVal)
+    {
+        var win = new Window { Title = title, Width = 420, Height = 190, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize };
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        sp.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var tb = new TextBox { Text = defaultVal, Height = 28 };
+        sp.Children.Add(tb);
+        var btn = new Button { Content = "OK", Width = 90, Height = 30, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0), IsDefault = true };
+        btn.Click += (_, _) => win.DialogResult = true;
+        sp.Children.Add(btn);
+        win.Content = sp;
+        return win.ShowDialog() == true ? tb.Text : "";
+    }
+
+    private static string PromptPassword(string title, string label)
+    {
+        var win = new Window
+        {
+            Title = title,
+            Width = 420,
+            Height = 185,
+            Owner = Application.Current.MainWindow,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize
+        };
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        sp.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var pb = new PasswordBox { Height = 28 };
+        sp.Children.Add(pb);
+        var btn = new Button { Content = "OK", Width = 90, Height = 30, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0), IsDefault = true };
+        btn.Click += (_, _) => win.DialogResult = true;
+        sp.Children.Add(btn);
+        win.Content = sp;
+        pb.Focus();
+        return win.ShowDialog() == true ? pb.Password : "";
+    }
+
+
+    private static void ShowTempLog(string title, string logText)
+    {
+        var win = new Window { Title = title, Width = 760, Height = 520, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var tb = new TextBox
+        {
+            Text = logText,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            Margin = new Thickness(12),
+            Padding = new Thickness(8)
+        };
+        win.Content = tb;
+        win.ShowDialog();
+    }
+    private bool _isDarkMode;
+
+    private async void MenuFileSync_Click(object sender, RoutedEventArgs e)
+    {
+        if (!AppSession.IsRemoteConfigured || AppSession.Sync == null)
+        {
+            TxtStatusBar.Text = "Lokaler Modus aktiv – alle Änderungen sind lokal gespeichert.";
+            return;
+        }
+
+        try
+        {
+            TxtStatusBar.Text = "Synchronisiere mit Server...";
+            await AppSession.RefreshStorageTokenIfNeededAsync();
+            await AppSession.Sync.PushAfterSaveAsync();
+            UpdateSyncStatusBar();
+            TxtStatusBar.Text = "Speichern & Server-Abgleich erfolgreich.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Synchronisierung fehlgeschlagen:\n\n" + ex.Message, "Sync-Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void MenuFileChangeMasterPassword_Click(object sender, RoutedEventArgs e)
+    {
+        string oldPw = PromptPassword("Master-Passwort ändern", "Aktuelles Master-Passwort eingeben:");
+        if (string.IsNullOrEmpty(oldPw)) return;
+
+        string newPw = PromptPassword("Neues Master-Passwort", "Neues Master-Passwort (mind. 6 Zeichen) eingeben:");
+        if (newPw.Length < 6)
+        {
+            MessageBox.Show("Das neue Master-Passwort muss mindestens 6 Zeichen lang sein.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string confirmPw = PromptPassword("Neues Master-Passwort bestätigen", "Neues Master-Passwort wiederholen:");
+        if (newPw != confirmPw)
+        {
+            MessageBox.Show("Die beiden neuen Passwörter stimmen nicht überein.", "Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            AppSession.Db!.ChangeMasterPassword(oldPw, newPw);
+            AppSession.Vault.UpdateCachedMasterPassword(newPw);
+            AppSession.Repo!.AppendAuditEntry(AppSession.CurrentActor, "MASTER_PW_CHANGE", "Security", "MasterPassword", "Master-Passwort geändert");
+            if (AppSession.IsRemoteConfigured && AppSession.Sync != null)
+                _ = AppSession.Sync.PushAfterSaveAsync();
+
+            MessageBox.Show("Master-Passwort wurde erfolgreich geändert.", "Erfolg", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Passwort konnte nicht geändert werden (altes Passwort falsch?):\n\n" + ex.Message, "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void MenuFileChangeAppPin_Click(object sender, RoutedEventArgs e)
+    {
+        string masterPw = PromptPassword("App-PIN ändern", "Bitte zur Bestätigung dein Master-Passwort eingeben:");
+        if (string.IsNullOrEmpty(masterPw)) return;
+
+        if (!AppSession.Db!.VerifyPassword(masterPw))
+        {
+            MessageBox.Show("Das eingegebene Master-Passwort ist nicht korrekt.", "Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string newPin = PromptPassword("Neue App-PIN", "Neue App-PIN (mind. 4 Zeichen) für den 7-Tage-Schnell-Login eingeben:");
+        if (newPin.Length < 4)
+        {
+            MessageBox.Show("Die App-PIN muss mindestens 4 Zeichen lang sein.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string confirmPin = PromptPassword("Neue App-PIN bestätigen", "Neue App-PIN wiederholen:");
+        if (newPin != confirmPin)
+        {
+            MessageBox.Show("Die beiden PINs stimmen nicht überein.", "Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        AppSession.Vault.UpdateAppPin(masterPw, newPin);
+        MessageBox.Show("App-PIN für den 7-Tage-Schnell-Login wurde gespeichert.", "Erfolg", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void MenuFilePrint_Click(object sender, RoutedEventArgs e)
+    {
+        var printDlg = new PrintDialog();
+        if (printDlg.ShowDialog() == true)
+            printDlg.PrintVisual(GridTransactions, $"Kontoauszug – {_selectedAccount?.DisplayName ?? AppSession.Config.VereinName}");
+    }
+
+    private void MenuViewToggleTheme_Click(object sender, RoutedEventArgs e)
+    {
+        _isDarkMode = !_isDarkMode;
+        Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_isDarkMode ? "#0F172A" : "#F1F5F9"));
+        BorderDetails.Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_isDarkMode ? "#1E293B" : "#FFFFFF"));
+        MenuThemeToggle.Header = _isDarkMode ? "Hellmodus aktivieren" : "Dunkelmodus aktivieren";
+    }
+
+    private async void MenuUpdateCheck_Click(object sender, RoutedEventArgs e)
+    {
+        await UpdateService.CheckForUpdatesAsync(silentIfUpToDate: false);
+    }
+}

@@ -1,0 +1,242 @@
+<Window x:Class="KassenBlick.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KassenBlick – Einstellungen &amp; Stammdaten" Height="660" Width="760"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="#F4F6F9" FontFamily="Segoe UI">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TabControl x:Name="MainTabControl" Background="White" BorderBrush="#E2E8F0" BorderThickness="1">
+            <!-- TAB 1: Allgemein & Cloud -->
+            <TabItem Header="1. Verein &amp; Cloud-Sync">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+                    <StackPanel>
+                        <TextBlock Text="Vereins- &amp; Benutzerdaten" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="Ortsverein / Gliederung:" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtVereinName" Height="32" Padding="6,4" Margin="0,2,0,10"/>
+
+                        <TextBlock Text="Weitere Schreibweisen, Aliasse &amp; E-Mail-Domains eurer Organisation (kommagetrennt):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtOwnOrgAliases" Height="32" Padding="6,4" Margin="0,2,0,2"
+                                 ToolTip="Hilft bei der automatischen Erkennung von Einnahmen &amp; Ausgaben (z. B. vereins-domain.de)"/>
+                        <TextBlock Text="Beispiel: vereins-domain.de (damit E-Rechnungen sofort als Einnahme oder Ausgabe erkannt werden)"
+                                   FontSize="11" Foreground="#64748B" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; GoBD-Protokoll):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtUserName" Height="32" Padding="6,4" Margin="0,2,0,10"/>
+
+                        <TextBlock Text="Aktueller Speicher-Modus:" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtStorageSummary" Height="32" Padding="6,4" IsReadOnly="True" Background="#F8FAFC" Margin="0,2,0,10"/>
+
+                        <Button Content="Einrichtungs-Assistent erneut öffnen (Cloud / Speicherort wechseln)" Height="34" HorizontalAlignment="Left"
+                                Padding="12,0" Click="BtnOpenSetup_Click"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 2: Ordnerstruktur & Dateinamen -->
+            <TabItem Header="2. Ordner &amp; Beleg-Benennung">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+                    <StackPanel>
+                        <!-- Aktiver Hauptordner & Relativ-Hinweis -->
+                        <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                    <TextBlock Text="Aktiver Hauptordner (Basis für alle folgenden Pfade):" FontWeight="Bold" FontSize="12" Foreground="#1E3A8A"/>
+                                    <TextBlock x:Name="TxtRootFolderInfo" FontFamily="Consolas" FontSize="12" Foreground="#1E40AF" TextWrapping="Wrap" Margin="0,2,0,3"/>
+                                    <TextBlock Text="Hinweis: Alle unten angegebenen Ordnerpfade sind relativ zu diesem Hauptordner (leer = direkt im Hauptordner)."
+											   FontSize="11" Foreground="#475569" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Hauptordner ändern..." Height="30" Padding="10,0" VerticalAlignment="Center" Click="BtnOpenSetup_Click"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- 1. Datenbank-Unterordner -->
+                        <TextBlock Text="Datenbank-Unterordner (relativ zum Hauptordner, z. B. Datenbank):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtDbFolder" Height="30" Padding="6,4"/>
+                            <Button Grid.Column="1" Content="📁 Wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="DB" Click="BtnPickFolder_Click"/>
+                        </Grid>
+
+                        <!-- 2. Überwachte Ablage / Posteingang (ausgegraut wenn leer = deaktiviert) -->
+                        <TextBlock Text="Überwachte Ablage / Posteingang (optional – leer lassen = deaktiviert):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtInboxFolder" Height="30" Padding="6,4" TextChanged="TxtInboxFolder_TextChanged"/>
+                            <TextBlock x:Name="LblInboxDisabledHint" Text="Deaktiviert (leer) – rechts Ordner wählen zum Aktivieren"
+                                       Foreground="#94A3B8" FontStyle="Italic" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False"/>
+                            <Button Grid.Column="1" Content="📁 Wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="INBOX" Click="BtnPickFolder_Click"/>
+                        </Grid>
+
+                        <!-- 3. Pfad-Vorlage für AUSGABEN -->
+                        <TextBlock Text="Pfad-Vorlage für AUSGABEN (relativ zum Hauptordner, z. B. ausgang/{Jahr}):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtExpenseTemplate" Height="30" Padding="6,4" TextChanged="UpdatePathPreview"/>
+                            <Button Grid.Column="1" Content="📁 Basis wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="EXPENSE" Click="BtnPickFolder_Click"/>
+                        </Grid>
+
+                        <!-- 4. Pfad-Vorlage für EINNAHMEN -->
+                        <TextBlock Text="Pfad-Vorlage für EINNAHMEN (relativ zum Hauptordner, z. B. eingang/{Jahr}):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <Grid Margin="0,2,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtIncomeTemplate" Height="30" Padding="6,4" TextChanged="UpdatePathPreview"/>
+                            <Button Grid.Column="1" Content="📁 Basis wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="INCOME" Click="BtnPickFolder_Click"/>
+                        </Grid>
+
+
+                        <!-- Dateinamen-Vorlage & Live-Vorschau -->
+                        <TextBlock Text="Dateinamen-Vorlage für Belege:" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtFileNameTemplate" Height="30" Padding="6,4" Margin="0,2,0,4" TextChanged="UpdatePathPreview"/>
+                        <TextBlock Text="Platzhalter: {Datum}  {Jahr}  {Monat}  {BelegNr} (fortlaufende Beleg-ID mit B, z. B. B0001)  {Partner}  {RechnungsNr}  {Typ}  {Bereich}  {Betrag}"
+                                   FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                        <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Live-Vorschau (Beispiel-Ausgabe relativ zum Hauptordner):" FontWeight="Bold" FontSize="11.5" Foreground="#334155"/>
+                                <TextBlock x:Name="TxtPreviewExample" FontFamily="Consolas" FontSize="12" Foreground="#0F172A" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="Verfügbare Dokumenttypen (kommagetrennt):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtDocumentTypes" Height="30" Padding="6,4" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 3: Kategorien & Sphären -->
+            <TabItem Header="3. Kategorien &amp; Bereiche">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBox x:Name="TxtNewCatName" Width="280" Height="30" Padding="6,4" ToolTip="Name der neuen Kategorie"/>
+                        <ComboBox x:Name="CmbNewCatSphere" Width="220" Height="30" Margin="6,0,0,0">
+                            <ComboBoxItem Content="Ideeller Bereich" IsSelected="True"/>
+                            <ComboBoxItem Content="Zweckbetrieb"/>
+                            <ComboBoxItem Content="Vermögensverwaltung"/>
+                            <ComboBoxItem Content="Wirtschaftlicher Geschäftsbetrieb"/>
+                        </ComboBox>
+                        <Button Content="+ Kategorie" Height="30" Padding="12,0" Margin="8,0,0,0" Background="#D9000D" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnAddCategory_Click"/>
+                    </StackPanel>
+
+                    <DataGrid x:Name="GridCategories" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Kürzel (Auto)" Binding="{Binding Id}" Width="120" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Kategorie" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="Steuer-Sphäre" Binding="{Binding Sphere}" Width="195"/>
+                            <DataGridCheckBoxColumn Header="Aktiv" Binding="{Binding IsActive, UpdateSourceTrigger=PropertyChanged}" Width="65"/>
+                            <DataGridTemplateColumn Header="Aktion" Width="85">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Entfernen" Padding="4,2" Foreground="#DC2626" Background="Transparent" BorderThickness="0" Click="BtnDeleteCategory_Click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                        <TextBlock Text="Bereiche / Abteilungen (kommagetrennt):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBox x:Name="TxtDepartments" Height="30" Padding="6,4" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 4: Konten & Kassen -->
+            <TabItem Header="4. Konten &amp; Kassen">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="+ Bankkonto / Kasse einrichten..." Height="34" Padding="14,0" Margin="0,0,8,0"
+                                Background="#D9000D" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnAddAccount_Click"/>
+                        <Button Content="Konten verwalten &amp; sortieren..." Height="34" Padding="12,0" Margin="0,0,8,0" Click="BtnManageAccounts_Click"/>
+                        <Button Content="Banking-PINs löschen" Height="34" Padding="12,0" Background="#FEE2E2" Foreground="#B91C1C" BorderBrush="#FCA5A5"
+                                ToolTip="Alle gespeicherten 7-Tage-Online-Banking-PINs sofort aus dem Tresor löschen" Click="BtnClearBankPins_Click"/>
+                    </StackPanel>
+
+
+                    <DataGrid x:Name="GridAccounts" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Kontoname" Binding="{Binding DisplayName}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="IBAN" Binding="{Binding Iban}" Width="190" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Kontostand (€)" Binding="{Binding CurrentBalance, StringFormat=N2}" Width="115" IsReadOnly="True"/>
+                            <DataGridCheckBoxColumn Header="Aktiv" Binding="{Binding IsActive, UpdateSourceTrigger=PropertyChanged}" Width="65"/>
+                            <DataGridTemplateColumn Header="Aktion" Width="85">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Entfernen" Padding="4,2" Foreground="#DC2626" Background="Transparent" BorderThickness="0" Click="BtnDeleteAccount_Click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        
+            <!-- TAB 5: Administration & Diagnose -->
+            <TabItem Header="5. Administration">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+                    <StackPanel>
+                        <TextBlock Text="Administration &amp; Diagnose" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10"/>
+
+                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkShowFinTsDebugLog" Content="Debug-Modus: Technisches Übertragungsprotokoll nach Bankabruf anzeigen"
+                                              FontWeight="SemiBold" Foreground="#0F172A"/>
+                                <TextBlock Text="Wenn deaktiviert (Standard), erscheint nach dem Bankabruf nur eine kompakte Erfolgsmeldung."
+                                               FontSize="11.5" Foreground="#64748B" Margin="22,4,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Fußzeile -->
+        <Grid Grid.Row="1" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TxtSaveHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#64748B" FontSize="12" TextWrapping="Wrap"
+                       Text="Änderungen werden in der Konfiguration &amp; Datenbank gespeichert."/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Content="Abbrechen" Width="100" Height="36" Margin="0,0,8,0" Click="BtnCancel_Click"/>
+                <Button Content="Speichern &amp; Schließen" Width="165" Height="36" IsDefault="True"
+                        Background="#D9000D" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

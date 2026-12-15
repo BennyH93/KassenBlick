@@ -1,0 +1,96 @@
+﻿using System.Collections.Generic;
+
+namespace KassenBlick.Core.Models;
+
+public enum StorageMode
+{
+    LocalFolder,
+    SharePointGraph
+}
+
+public class AppConfig
+{
+    // Multi-Vereins-Stammdaten
+    public string VereinName { get; set; } = "Mein Verein";
+    public string ActorDisplayName { get; set; } = "";
+    public string LogoRelativePath { get; set; } = "";
+    public string KassiererName { get; set; } = "";
+    // Schreibweisen, Aliasse & E-Mail-Domains der eigenen Organisation (kommagetrennt)
+    public string OwnOrganizationAliases { get; set; } = "";
+
+    // Konfigurierbare Ordner- & Dateinamen-Struktur (beliebig tief verschachtelbar)
+    public string DbRelativeFolder { get; set; } = "";
+    public string InboxRelativeFolder { get; set; } = "";
+    public string ExpensePathTemplate { get; set; } = "ausgang/{Jahr}";
+    public string IncomePathTemplate { get; set; } = "eingang/{Jahr}";
+    public string ReceiptFileNameTemplate { get; set; } = "{Datum} {BelegNr} {Partner} {RechnungsNr} {Typ}";
+    public List<string> DocumentTypes { get; set; } = new()
+    {
+        "Rechnung",
+        "Quittung",
+        "Spendenbescheinigung",
+        "E-Mail",
+        "Kontoauszug",
+        "Vertrag",
+        "Beleg"
+    };
+    public bool IsDarkMode { get; set; }
+
+    // Speicher-Adapter (Kein OneDrive-Sync-Zwang!)
+    public StorageMode StorageMode { get; set; } = StorageMode.LocalFolder;
+    public string LocalBasePath { get; set; } = "";
+
+    // Optionale Microsoft 365 / SharePoint HTTPS-Einstellungen
+    public string Ms365ClientId { get; set; } = "";
+    public string Ms365UserEmail { get; set; } = "";
+    public string Ms365TenantId { get; set; } = "";
+    public string SharePointSiteId { get; set; } = "";
+    public string SharePointDriveId { get; set; } = "";
+    public string SharePointSubFolder { get; set; } = "KassenBlick";
+
+    // Optionale Update-URL (z. B. Kreisverbands-Release-Feed)
+    public string UpdateManifestUrl { get; set; } = "";
+
+    // Konfigurierbarer Kontenrahmen (Sphären & Kategorien)
+    public List<BookingCategory> Categories { get; set; } = BookingCategory.GetDefaultCategories();
+    public List<string> Departments { get; set; } = new()
+    {
+        "Verein allgemein",
+        "Jugendrotkreuz",
+        "Bereitschaft",
+        "Bevölkerungsschutz",
+        "EinsatzEinheit"
+    };
+    public bool IsInitialSetupCompleted { get; set; }
+    public string UserDisplayName { get; set; } = "";
+    public bool ShowFinTsDebugLog { get; set; } = false;
+
+}
+
+public class BookingCategory
+{
+    public string Id { get; set; } = "";
+    public string Sphere { get; set; } = "Ideeller Bereich"; // Ideell, Zweckbetrieb, Vermögensverwaltung, Wirtschaftlich
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public string DisplayWithSphere => string.IsNullOrWhiteSpace(Sphere) ? Name : $"{Name} ({Sphere})";
+
+    public static List<BookingCategory> GetDefaultCategories() => new()
+    {
+        new() { Id = "ID-01", Sphere = "Ideeller Bereich", Name = "Spenden / Fördermitglieder" },
+        new() { Id = "ID-02", Sphere = "Ideeller Bereich", Name = "Zuschüsse Gemeinde" },
+        new() { Id = "ID-03", Sphere = "Ideeller Bereich", Name = "Zuschüsse Bevölkerungsschutz" },
+        new() { Id = "ID-04", Sphere = "Ideeller Bereich", Name = "Einsatzkleidung & Dienstausrüstung" },
+        new() { Id = "ID-05", Sphere = "Ideeller Bereich", Name = "Aus- und Fortbildung / Helferverpflegung" },
+        new() { Id = "ID-06", Sphere = "Ideeller Bereich", Name = "Büro, IT, Kontoführung" },
+        new() { Id = "ID-07", Sphere = "Ideeller Bereich", Name = "Sonstige Fördermittel" },
+        new() { Id = "ZB-01", Sphere = "Zweckbetrieb", Name = "Sanitätsdienste" },
+        new() { Id = "ZB-02", Sphere = "Zweckbetrieb", Name = "Einsätze" },
+        new() { Id = "ZB-03", Sphere = "Zweckbetrieb", Name = "Blutspende" },
+        new() { Id = "ZB-04", Sphere = "Zweckbetrieb", Name = "Breitenausbildung" },
+        new() { Id = "VV-01", Sphere = "Vermögensverwaltung", Name = "Zinserträge & Rücklagen" },
+        new() { Id = "WG-01", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Bewirtung Feste" },
+        new() { Id = "WG-02", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Altkleider" }
+    };
+
+}

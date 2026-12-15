@@ -1,0 +1,58 @@
+<Window x:Class="KassenBlick.UI.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KassenBlick – Anmeldung" Height="500" Width="430"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Background="#F4F6F9" FontFamily="Segoe UI">
+
+    <Border Background="White" CornerRadius="10" Margin="20" Padding="24" BorderBrush="#E0E4E8" BorderThickness="1">
+        <StackPanel>
+            <!-- Kopfbereich -->
+            <Grid Margin="0,0,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="#D9000D" Width="38" Height="38" CornerRadius="6" Margin="0,2,12,0" VerticalAlignment="Top">
+                    <TextBlock Text="+" Foreground="White" FontSize="26" FontWeight="Bold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0"/>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtWelcomeUser" Text="Hallo!" FontSize="18" FontWeight="Bold" Foreground="#1E293B" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtVereinSubtitle" Text="KassenBlick" FontSize="12" Foreground="#64748B" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Schnell-Login per App-PIN (wenn 7-Tage-Tresor aktiv) -->
+            <StackPanel x:Name="PanelPinLogin" Visibility="Collapsed" Margin="0,0,0,6">
+                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,10">
+                    <TextBlock Text="7-Tage-Tresor aktiv: Schnelle Anmeldung mit deiner App-PIN." Foreground="#065F46" FontSize="12" TextWrapping="Wrap"/>
+                </Border>
+                <TextBlock Text="App-PIN (4–6 Ziffern):" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,3"/>
+                <PasswordBox x:Name="PwdAppPin" Height="36" Padding="8,5" FontSize="15"/>
+                <Button Content="Mit App-PIN entsperren" Height="40" Margin="0,14,0,6" IsDefault="True"
+                        Background="#D9000D" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockPin_Click"/>
+
+                <Button Content="Stattdessen mit Master-Passwort anmelden" Height="26" Background="Transparent"
+                        BorderThickness="0" Foreground="#64748B" FontSize="11.5" Click="BtnSwitchToMaster_Click"/>
+            </StackPanel>
+
+            <!-- Voll-Login mit Master-Passwort -->
+            <StackPanel x:Name="PanelMasterLogin" Margin="0,0,0,6">
+                <TextBlock Text="Master-Passwort:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,3"/>
+                <PasswordBox x:Name="PwdMaster" Height="36" Padding="8,5" Margin="0,0,0,10"/>
+
+                <TextBlock Text="Neue App-PIN für 7-Tage-Schnellzugriff (optional):" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,3"/>
+                <PasswordBox x:Name="PwdNewPin" Height="34" Padding="8,5" Margin="0,0,0,14"/>
+
+                <Button Content="Kasse entsperren" Height="40"
+                        Background="#D9000D" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockMaster_Click"/>
+            </StackPanel>
+
+            <TextBlock x:Name="TxtStatus" Foreground="#DC2626" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6"/>
+
+            <Button Content="Kassenordner wechseln / Ersteinrichtung öffnen" Height="24" HorizontalAlignment="Center"
+                    Background="Transparent" BorderThickness="0" Foreground="#94A3B8" FontSize="11" Click="BtnReconfigure_Click"/>
+        </StackPanel>
+    </Border>
+</Window>

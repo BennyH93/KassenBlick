@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="KassenBlick.Core/KassenBlick.Core.csproj" />
+  <Project Path="KassenBlick.UI/KassenBlick.UI.csproj" />
+</Solution>
