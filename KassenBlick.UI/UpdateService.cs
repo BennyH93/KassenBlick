@@ -1,11 +1,12 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace KassenBlick.UI;
 
@@ -46,7 +47,6 @@ public static class UpdateService
                 return;
             }
 
-            // Download-URL der portablen KassenBlick.exe aus dem Release suchen
             string? exeDownloadUrl = null;
             if (doc.RootElement.TryGetProperty("assets", out var assets))
             {
@@ -81,10 +81,8 @@ public static class UpdateService
             string tempNewExe = Path.Combine(Path.GetTempPath(), $"KassenBlick_{tag}.exe");
             string batFile = Path.Combine(Path.GetTempPath(), $"update_kassenblick_{Guid.NewGuid():N}.bat");
 
-            byte[] exeBytes = await http.GetByteArrayAsync(exeDownloadUrl);
-            await File.WriteAllBytesAsync(tempNewExe, exeBytes);
+            await DownloadWithProgressWindowAsync(http, exeDownloadUrl, tempNewExe, tag);
 
-            // Kleines Hilfsskript wartet bis KassenBlick beendet ist, tauscht die EXE aus und startet sie neu
             string script = $"""
                 @echo off
                 timeout /t 2 /nobreak > nul
@@ -113,6 +111,101 @@ public static class UpdateService
             if (!silentIfUpToDate)
                 MessageBox.Show($"Ihre Version: {CurrentVersion}\nOnline: Nicht erreichbar\n\nFehler: {ex.Message}",
                     "Update-Prüfung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+    private static async Task DownloadWithProgressWindowAsync(
+    HttpClient http, string downloadUrl, string destinationPath, string versionTag)
+    {
+        var win = new Window
+        {
+            Title = $"Update auf KassenBlick {versionTag}",
+            Width = 430,
+            Height = 165,
+            Owner = Application.Current.MainWindow,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStyle = WindowStyle.ToolWindow,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"))
+        };
+
+        var sp = new StackPanel { Margin = new Thickness(18), VerticalAlignment = VerticalAlignment.Center };
+        var lblHeader = new TextBlock
+        {
+            Text = $"Lade KassenBlick {versionTag} herunter...",
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 13.5,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A")),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        var progressBar = new ProgressBar
+        {
+            Height = 18,
+            Minimum = 0,
+            Maximum = 100,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E"))
+        };
+        var lblDetails = new TextBlock
+        {
+            Text = "Verbinde mit Server...",
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#475569")),
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+
+        sp.Children.Add(lblHeader);
+        sp.Children.Add(progressBar);
+        sp.Children.Add(lblDetails);
+        win.Content = sp;
+        win.Show();
+
+        try
+        {
+            using var response = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+
+            long? totalBytes = response.Content.Headers.ContentLength;
+            if (!totalBytes.HasValue || totalBytes.Value <= 0)
+                progressBar.IsIndeterminate = true;
+
+            await using var contentStream = await response.Content.ReadAsStreamAsync();
+            await using var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
+
+            byte[] buffer = new byte[65536];
+            long totalRead = 0;
+            int bytesRead;
+            var lastUiUpdate = DateTime.MinValue;
+
+            while ((bytesRead = await contentStream.ReadAsync(buffer)) > 0)
+            {
+                await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead));
+                totalRead += bytesRead;
+
+                if ((DateTime.UtcNow - lastUiUpdate).TotalMilliseconds >= 80)
+                {
+                    lastUiUpdate = DateTime.UtcNow;
+                    double mbRead = totalRead / (1024.0 * 1024.0);
+                    if (totalBytes.HasValue && totalBytes.Value > 0)
+                    {
+                        double pct = (double)totalRead / totalBytes.Value * 100.0;
+                        double mbTotal = totalBytes.Value / (1024.0 * 1024.0);
+                        progressBar.Value = pct;
+                        lblDetails.Text = $"{pct:0} %  ({mbRead:0.0} MB von {mbTotal:0.0} MB)";
+                    }
+                    else
+                    {
+                        lblDetails.Text = $"{mbRead:0.0} MB heruntergeladen...";
+                    }
+                }
+            }
+
+            progressBar.IsIndeterminate = false;
+            progressBar.Value = 100;
+            lblDetails.Text = "Download abgeschlossen – KassenBlick startet neu...";
+            await Task.Delay(350);
+        }
+        finally
+        {
+            win.Close();
         }
     }
 }
