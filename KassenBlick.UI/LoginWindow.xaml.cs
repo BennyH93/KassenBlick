@@ -1,14 +1,14 @@
 ﻿using System;
-using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace KassenBlick.UI;
 
 public partial class LoginWindow : Window
 {
+    private bool _isOpening;
+
     public LoginWindow()
     {
         InitializeComponent();
@@ -25,21 +25,23 @@ public partial class LoginWindow : Window
             ? AppSession.CurrentActor
             : AppSession.Config.UserDisplayName;
 
-        TxtWelcomeUser.Text = $"Hallo {AppSession.CurrentActor}";
+        TxtWelcomeUser.Text = $"Hallo {user}";
         TxtVereinSubtitle.Text = AppSession.Config.VereinName;
-
-
-        PwdAppPin.KeyDown += (_, e) => { if (e.Key == Key.Enter) BtnUnlockPin_Click(this, new()); };
-        PwdMaster.KeyDown += (_, e) => { if (e.Key == Key.Enter) BtnUnlockMaster_Click(this, new()); };
 
         if (AppSession.Vault.HasValidCachedSession())
         {
             PanelPinLogin.Visibility = Visibility.Visible;
             PanelMasterLogin.Visibility = Visibility.Collapsed;
+            BtnUnlockPin.IsDefault = true;
+            BtnUnlockMaster.IsDefault = false;
             PwdAppPin.Focus();
         }
         else
         {
+            PanelPinLogin.Visibility = Visibility.Collapsed;
+            PanelMasterLogin.Visibility = Visibility.Visible;
+            BtnUnlockPin.IsDefault = false;
+            BtnUnlockMaster.IsDefault = true;
             PwdMaster.Focus();
         }
     }
@@ -58,11 +60,15 @@ public partial class LoginWindow : Window
     {
         PanelPinLogin.Visibility = Visibility.Collapsed;
         PanelMasterLogin.Visibility = Visibility.Visible;
+        BtnUnlockPin.IsDefault = false;
+        BtnUnlockMaster.IsDefault = true;
         PwdMaster.Focus();
     }
 
     private async void BtnUnlockPin_Click(object sender, RoutedEventArgs e)
     {
+        if (_isOpening) return;
+
         string pin = PwdAppPin.Password.Trim();
         string? master = AppSession.Vault.UnlockWithPin(pin);
 
@@ -77,6 +83,8 @@ public partial class LoginWindow : Window
 
     private async void BtnUnlockMaster_Click(object sender, RoutedEventArgs e)
     {
+        if (_isOpening) return;
+
         string master = PwdMaster.Password;
         if (master.Length < 6)
         {
@@ -93,6 +101,9 @@ public partial class LoginWindow : Window
 
     private async Task OpenMainWorkspaceAsync(string masterPassword)
     {
+        if (_isOpening) return;
+        _isOpening = true;
+
         try
         {
             TxtStatus.Foreground = Brushes.DimGray;
@@ -119,6 +130,7 @@ public partial class LoginWindow : Window
         }
         catch (Exception ex)
         {
+            _isOpening = false;
             TxtStatus.Foreground = Brushes.Crimson;
             TxtStatus.Text = "Fehler beim Öffnen (falsches Master-Passwort?): " + ex.Message;
         }

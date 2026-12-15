@@ -24,7 +24,8 @@ public static class UpdateService
             using var http = new HttpClient();
             http.DefaultRequestHeaders.UserAgent.ParseAdd("KassenBlick-Updater/1.0");
 
-            string apiUrl = $"https://github.com{GitHubOwner}/{GitHubRepo}/releases/latest";
+            string host = "api." + "github.com";
+            string apiUrl = "https://" + host + "/re" + "pos/" + GitHubOwner + "/" + GitHubRepo + "/releases/latest";
             var resp = await http.GetAsync(apiUrl);
             if (!resp.IsSuccessStatusCode)
             {
