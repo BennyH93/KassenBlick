@@ -40,7 +40,7 @@ public partial class MainWindow
 
         _selectedAccount.IsActive = false;
         AppSession.Repo!.UpsertBankAccount(_selectedAccount, AppSession.CurrentActor);
-        AppSession.Vault.RemoveBankPin($"{_selectedAccount.Blz}_{_selectedAccount.FinTsUserId}");
+        AppSession.Vault.LockOrClearBankPin(_selectedAccount.Blz);
         await AppSession.Sync!.PushAfterSaveAsync();
 
         _selectedAccount = null;
@@ -48,13 +48,6 @@ public partial class MainWindow
         TxtAccountBalance.Text = "Saldo: 0,00 EUR";
         ReloadAccounts();
         TxtStatusBar.Text = "Konto wurde entfernt.";
-    }
-
-    private void BtnManageAccounts_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new ManageAccountsWindow { Owner = this };
-        if (dlg.ShowDialog() == true)
-            ReloadAccounts();
     }
 
     private async void BtnSyncBank_Click(object sender, RoutedEventArgs e)
@@ -65,42 +58,74 @@ public partial class MainWindow
             return;
         }
 
-        // Alle aktiven Konten desselben Bankzugangs (BLZ + Anmeldename) bündeln
-        var sameLoginAccounts = AppSession.Repo!.GetAllBankAccounts()
-            .Where(a => a.Type == AccountType.Girokonto
-                        && a.Blz == _selectedAccount.Blz
-                        && a.FinTsUserId == _selectedAccount.FinTsUserId)
-            .ToList();
+        string blz = _selectedAccount.Blz;
+        var credStatus = AppSession.Vault.GetLocalBankLoginStatus(blz);
 
-        string vaultKey = $"{_selectedAccount.Blz}_{_selectedAccount.FinTsUserId}";
-        string? pin = AppSession.Vault.GetValidBankPin(vaultKey);
-
-        if (string.IsNullOrEmpty(pin))
+        // Fall 1: Auf diesem PC wurde noch nie ein persönlicher Banking-Zugang für diese Bank eingerichtet
+        if (credStatus.State == KassenBlick.Core.Security.BankCredentialState.NotConfigured)
         {
-            var (enteredPin, saveFor7Days) = PromptBankPinDialog(
-                "Online-Banking PIN",
-                $"PIN für {sameLoginAccounts.Count} Konto/Konten ({_selectedAccount.BankName}) eingeben:");
+            var res = MessageBox.Show(
+                $"Bitte zuerst Banking-Zugang einrichten.\n\nFür '{_selectedAccount.BankName}' (BLZ {blz}) ist auf diesem PC noch kein persönlicher Online-Banking-Zugang hinterlegt.\n\nMöchtest du deinen persönlichen Zugang jetzt einrichten?",
+                "Banking-Zugang erforderlich",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
 
-            if (string.IsNullOrEmpty(enteredPin)) return;
-            pin = enteredPin;
-
-            if (saveFor7Days)
-                AppSession.Vault.SaveBankPinFor7Days(vaultKey, pin);
+            if (res == MessageBoxResult.Yes)
+            {
+                var setup = new BankSetupWindow(blz) { Owner = this };
+                if (setup.ShowDialog() == true)
+                    ReloadAccounts();
+            }
+            return;
         }
 
-        var progressWin = CreateBankSyncProgressWindow(sameLoginAccounts.Count, _selectedAccount.BankName);
+        string activeUserId = credStatus.UserId;
+        string? pin = credStatus.PlainPin;
+
+        // Fall 2: Zugang ist lokal bekannt, aber nach >7 Tagen Inaktivität gesperrt (oder PIN nicht gespeichert)
+        if (string.IsNullOrEmpty(pin))
+        {
+            var choice = PromptUnlockOrReconfigureBankDialog(
+                _selectedAccount.BankName,
+                activeUserId,
+                credStatus.RememberPinEnabled);
+
+            if (choice.Action == BankUnlockAction.Cancel)
+                return;
+
+            if (choice.Action == BankUnlockAction.Reconfigure)
+            {
+                var setup = new BankSetupWindow(blz) { Owner = this };
+                if (setup.ShowDialog() == true)
+                    ReloadAccounts();
+                return;
+            }
+
+            pin = choice.Pin;
+            AppSession.Vault.SaveLocalBankLogin(blz, activeUserId, pin, choice.SaveFor7Days);
+        }
+
+        var sameBankAccounts = AppSession.Repo!.GetAllBankAccounts()
+            .Where(a => a.Type == AccountType.Girokonto && a.Blz == blz)
+            .ToList();
+
+        var progressWin = CreateBankSyncProgressWindow(sameBankAccounts.Count, _selectedAccount.BankName);
         progressWin.Show();
 
         try
         {
-            TxtStatusBar.Text = $"Umsätze werden abgerufen ({sameLoginAccounts.Count} Konto/Konten)...";
+            TxtStatusBar.Text = $"Umsätze werden abgerufen ({sameBankAccounts.Count} Konto/Konten)...";
             var importer = new FinTsImportService(AppSession.Repo!);
             var summary = await importer.SyncAccountsForLoginAsync(
-                sameLoginAccounts,
+                sameBankAccounts,
+                activeUserId,
                 pin,
                 AppSession.Config.Categories,
                 msg => Dispatcher.InvokeAsync(() => PromptInput("TAN-Freigabe", msg, "")).Task,
                 AppSession.CurrentActor);
+
+            // Bei erfolgreichem Abruf die 7-Tage-Inaktivitätsfrist wieder frisch verlängern
+            AppSession.Vault.TouchLocalBankLogin(blz);
 
             await AppSession.Sync!.PushAfterSaveAsync();
             UpdateSyncStatusBar();
@@ -122,14 +147,10 @@ public partial class MainWindow
             if (ex.Message.Contains("9942") || ex.Message.Contains("9931") ||
                 ex.Message.Contains("gesperrt", StringComparison.OrdinalIgnoreCase))
             {
-                AppSession.Vault.RemoveBankPin(vaultKey);
+                AppSession.Vault.LockOrClearBankPin(blz);
                 MessageBox.Show(
                     "Dein Online-Banking-Zugang wurde von der Bank wegen mehrfacher falscher PIN-Eingabe vorläufig gesperrt (Bankcode 9942).\n\n" +
-                    "So entsperrst du den Zugang:\n" +
-                    "1. Öffne dein Online-Banking im Browser oder in deiner Banking-App.\n" +
-                    "2. Melde dich dort einmalig an (ggf. mit TAN-Bestätigung).\n" +
-                    "3. Starte danach den Bankabruf hier erneut.\n\n" +
-                    "Hinweis: Eine eventuell gespeicherte PIN wurde aus Sicherheitsgründen automatisch gelöscht.",
+                    "Bitte entsperre deinen Zugang zuerst im Browser/Banking-App und versuche es dann erneut.",
                     "Online-Banking vorläufig gesperrt (9942)",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -137,10 +158,65 @@ public partial class MainWindow
             }
 
             if (ex.Message.Contains("PIN", StringComparison.OrdinalIgnoreCase))
-                AppSession.Vault.RemoveBankPin(vaultKey);
+                AppSession.Vault.LockOrClearBankPin(blz);
 
             MessageBox.Show($"Bankabruf fehlgeschlagen:\n\n{ex.Message}", "Bankabruf-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private enum BankUnlockAction { Cancel, Unlock, Reconfigure }
+
+    private static (BankUnlockAction Action, string Pin, bool SaveFor7Days) PromptUnlockOrReconfigureBankDialog(
+        string bankName, string userId, bool defaultRemember)
+    {
+        var win = new Window
+        {
+            Title = "Banking-Zugang entsperren",
+            Width = 470,
+            Height = 265,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize
+        };
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        sp.Children.Add(new TextBlock
+        {
+            Text = $"Zugang für {bankName} (Kennung: {userId}) ist gesperrt oder nach 7 Tagen Inaktivität abgelaufen.\nBitte Online-Banking-Passwort/PIN eingeben oder Zugang neu einrichten:",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+
+        var pb = new PasswordBox { Height = 32, Padding = new Thickness(6, 4, 6, 4) };
+        sp.Children.Add(pb);
+
+        var chk = new CheckBox
+        {
+            Content = "Online-Banking-PIN für 7 Tage verschlüsselt merken (verlängert sich bei Nutzung)",
+            IsChecked = defaultRemember,
+            Margin = new Thickness(0, 10, 0, 0),
+            FontSize = 12
+        };
+        sp.Children.Add(chk);
+
+        var action = BankUnlockAction.Cancel;
+        var btnBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var btnReconfig = new Button { Content = "Zugang neu einrichten", Height = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var btnUnlock = new Button { Content = "Mit Passwort einloggen", Height = 32, Padding = new Thickness(14, 0, 14, 0), IsDefault = true };
+
+        btnReconfig.Click += (_, _) => { action = BankUnlockAction.Reconfigure; win.DialogResult = true; };
+        btnUnlock.Click += (_, _) =>
+        {
+            if (string.IsNullOrEmpty(pb.Password)) return;
+            action = BankUnlockAction.Unlock;
+            win.DialogResult = true;
+        };
+
+        btnBar.Children.Add(btnReconfig);
+        btnBar.Children.Add(btnUnlock);
+        sp.Children.Add(btnBar);
+
+        win.Content = sp;
+        pb.Focus();
+        return win.ShowDialog() == true ? (action, pb.Password, chk.IsChecked == true) : (BankUnlockAction.Cancel, "", false);
     }
 
     private Window CreateBankSyncProgressWindow(int accountCount, string bankName)

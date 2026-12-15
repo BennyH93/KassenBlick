@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using KassenBlick.Core.Banking;
 using KassenBlick.Core.Models;
-using Microsoft.Win32;
 
 namespace KassenBlick.UI;
 
@@ -15,20 +14,41 @@ public partial class BankSetupWindow : Window
 {
     private BankCatalogEntry? _selectedBank;
     private List<DiscoveredBankAccount> _discovered = new();
+    private readonly string? _preselectBlz;
+    private bool _suppressSearch;
 
     private static string CatalogJsonPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "KassenBlick",
         "banks.json");
 
-    public BankSetupWindow()
+    public BankSetupWindow(string? preselectBlz = null)
     {
         InitializeComponent();
+        _preselectBlz = preselectBlz?.Trim();
         AppSession.BankCatalog.LoadFromJsonFile(CatalogJsonPath);
         ListBanks.ItemsSource = AppSession.BankCatalog.Search("");
 
         if (AppSession.BankCatalog.AllEntries.Count == 0)
             _ = AutoLoadBanksAsync();
+        else
+            ApplyPreselectionIfRequested();
+    }
+
+    private void ApplyPreselectionIfRequested()
+    {
+        if (string.IsNullOrWhiteSpace(_preselectBlz)) return;
+        var match = AppSession.BankCatalog.Search(_preselectBlz).FirstOrDefault(b => b.Blz == _preselectBlz);
+        if (match == null) return;
+
+        _suppressSearch = true;
+        TxtBankSearch.Text = $"{match.BankName} – {match.City} (BLZ {match.Blz})";
+        _suppressSearch = false;
+        ListBanks.ItemsSource = new List<BankCatalogEntry> { match };
+        ListBanks.SelectedIndex = 0;
+        _selectedBank = match;
+        TxtStatus.Text = $"Bank '{match.BankName}' vorausgewählt – bitte eigenen Online-Banking-Zugang eingeben.";
+        TxtUserId.Focus();
     }
 
     private async Task AutoLoadBanksAsync()
@@ -37,14 +57,14 @@ public partial class BankSetupWindow : Window
         int count = await AppSession.BankCatalog.DownloadAndBuildFromBundesbankAsync(CatalogJsonPath);
         ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text);
         TxtStatus.Text = $"{count} deutsche Banken bereit.";
+        ApplyPreselectionIfRequested();
     }
 
     private void TxtBankSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_suppressSearch) return;
-        ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text); 
+        ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text);
     }
-
 
     private void ListBanks_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -66,7 +86,6 @@ public partial class BankSetupWindow : Window
             MessageBox.Show("Online-Download fehlgeschlagen: " + ex.Message, "Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
-
 
     private async void BtnFetchAccounts_Click(object sender, RoutedEventArgs e)
     {
@@ -97,10 +116,8 @@ public partial class BankSetupWindow : Window
                 return Task.FromResult("");
             });
 
-            if (ChkSavePin7Days.IsChecked == true)
-                AppSession.Vault.SaveBankPinFor7Days($"{_selectedBank.Blz}_{userId}", pin);
-            else
-                AppSession.Vault.RemoveBankPin($"{_selectedBank.Blz}_{userId}");
+            // Persönlichen Zugang ausschließlich im lokalen PC-Tresor speichern (nie in der DB!)
+            AppSession.Vault.SaveLocalBankLogin(_selectedBank.Blz, userId, pin, ChkSavePin7Days.IsChecked == true);
 
             ListDiscoveredAccounts.ItemsSource = _discovered;
             BtnSaveSelection.IsEnabled = _discovered.Count > 0;
@@ -108,22 +125,13 @@ public partial class BankSetupWindow : Window
         }
         catch (Exception ex)
         {
-            string details = ex.Message;
-            if (details.Contains("9942") || details.Contains("9931") || details.Contains("9340"))
-            {
-                details =
-                    "Die Bank hat die Anmeldung abgewiesen (Code 9942: Anmeldedaten ungültig).\n\n" +
-                    "Bitte prüfe folgende 3 Punkte:\n" +
-                    "• Anmeldename / VR-NetKey / Legitimations-ID: Hier muss der offizielle Online-Banking-Anmeldename bzw. VR-NetKey stehen (nicht die Kontonummer oder IBAN).\n" +
-                    "• Online-Banking-PIN: Eine 5-stellige Erst-/Start-PIN funktioniert über FinTS nicht – sie muss vorher einmal im Browser-Banking geändert worden sein.\n" +
-                    "• Mehrfach-Zugänge / Vollmacht: Prüfe im Online-Banking unter 'Zugangsdaten / FinTS', welche Kennung für HBCI/FinTS aktiv ist.\n\n" +
-                    $"Originalmeldung der Bank:\n{ex.Message}";
-            }
-
-            MessageBox.Show(details, "Bank-Anmeldung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"Bank-Anmeldung fehlgeschlagen:\n\n{ex.Message}", "Bank-Anmeldung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
             TxtStatus.Text = "Anmeldung fehlgeschlagen – Zugangsdaten prüfen.";
         }
-
+        finally
+        {
+            BtnFetchAccounts.IsEnabled = true;
+        }
     }
 
     private async void BtnSaveSelection_Click(object sender, RoutedEventArgs e)
@@ -142,7 +150,7 @@ public partial class BankSetupWindow : Window
                     Blz = item.Blz,
                     BankName = item.BankName,
                     FinTsUrl = item.FinTsUrl,
-                    FinTsUserId = item.FinTsUserId,
+                    FinTsUserId = "", // Persönliche Kennung niemals in der geteilten DB ablegen!
                     IsActive = true,
                     OfficialBankLabel = $"{item.BankName} – {item.Iban}",
                 };
@@ -164,7 +172,6 @@ public partial class BankSetupWindow : Window
         Close();
     }
 
-
     private async void BtnCreateCashBox_Click(object sender, RoutedEventArgs e)
     {
         var cashBox = new BankAccount
@@ -180,17 +187,12 @@ public partial class BankSetupWindow : Window
         Close();
     }
 
-    private bool _suppressSearch;
-
     private void ListBanks_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (ListBanks.SelectedItem is not BankCatalogEntry bank) return;
-
         _suppressSearch = true;
         TxtBankSearch.Text = $"{bank.BankName} – {bank.City} (BLZ {bank.Blz})";
         _suppressSearch = false;
-
         TxtUserId.Focus();
     }
-
 }

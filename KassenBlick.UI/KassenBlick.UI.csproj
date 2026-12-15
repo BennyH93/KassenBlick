@@ -1,7 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-	 <Version>1.0.1</Version>
+	  <!-- hier Version hochzählen -->
+	  <!-- dann im Terminal ".\Neues_Release.ps1" ausführen	-->
+	 <Version>1.0.10001</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

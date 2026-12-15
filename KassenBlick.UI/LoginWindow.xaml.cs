@@ -122,6 +122,7 @@ public partial class LoginWindow : Window
             }
 
             await AppSession.InitializeWorkspaceAsync(masterPassword, spToken);
+            AppSession.Vault.RefreshOrUpdateMasterPassword(masterPassword);
 
             var main = new MainWindow();
             Application.Current.MainWindow = main;

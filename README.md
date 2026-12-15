@@ -9,4 +9,4 @@ Funktionen im Überblick
 • Vereins-Kategorisierung: Zuordnung nach Bereichen (z. B. Abteilungen/Gruppen) und steuerlichen Sphären (Ideeller Bereich, Zweckbetrieb, Vermögensverwaltung, Wirtschaftlicher Geschäftsbetrieb).
 • GoBD-Nachvollziehbarkeit: Unveränderliche Festschreibung von Buchungen, lückenloses Änderungs- und Prüfprotokoll sowie Ein-Klick-Export eines Kassenprüfer-ZIP-Pakets.
 • Mehrplatzfähig & Offline-sicher: Verschlüsselte SQLite-Datenbank mit optionaler Microsoft-365- / SharePoint-Synchronisation und automatischem Offline-Arbeitsmodus.
-• Automatische Updates: Integrierter Updater über GitHub Releases (Velopack).
+• Automatische Updates: Integrierter Updater über GitHub Releases.

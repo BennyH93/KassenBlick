@@ -26,18 +26,12 @@ public partial class VaultService
         _vaultFilePath = Path.Combine(baseDir, "vault.dat");
     }
 
-    /// <summary>
-    /// Prüft, ob ein gültiger, noch nicht abgelaufener 7-Tage-Tresor auf diesem PC existiert.
-    /// </summary>
     public bool HasValidCachedSession()
     {
         var payload = TryLoadPayload();
         return payload != null && payload.ExpiresAtUtc > DateTime.UtcNow && !string.IsNullOrEmpty(payload.MasterPassword);
     }
 
-    /// <summary>
-    /// Speichert das Master-Passwort + App-PIN für 7 Tage hardware-/benutzergebunden via Windows DPAPI.
-    /// </summary>
     public void SaveSessionFor7Days(string masterPassword, string appPin)
     {
         var payload = new VaultPayload
@@ -46,49 +40,45 @@ public partial class VaultService
             PinHash = ComputeSha256(appPin),
             ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
         };
-
-        byte[] plainBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        byte[] protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(_vaultFilePath, protectedBytes);
+        SavePayload(payload);
     }
 
     /// <summary>
-    /// Entsperrt das Master-Passwort innerhalb der 7 Tage mithilfe der kurzen App-PIN.
+    /// Entsperrt innerhalb von 7 Tagen Inaktivität und verlängert die Frist gleitend um weitere 7 Tage.
     /// </summary>
     public string? UnlockWithPin(string appPin)
     {
         var payload = TryLoadPayload();
         if (payload == null || payload.ExpiresAtUtc <= DateTime.UtcNow)
-        {
-            ClearSession();
             return null;
-        }
 
         if (payload.PinHash != ComputeSha256(appPin))
             return null;
 
+        payload.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
+        SavePayload(payload);
         return payload.MasterPassword;
     }
+
     /// <summary>
-    /// Aktualisiert das gespeicherte Master-Passwort in einer noch gültigen 7-Tage-Sitzung.
+    /// Reaktiviert nach Master-Passwort-Login die bestehende App-PIN wieder für 7 Tage (falls vorhanden).
     /// </summary>
-    public void UpdateCachedMasterPassword(string newMasterPassword)
+    public void RefreshOrUpdateMasterPassword(string masterPassword)
     {
         var payload = TryLoadPayload();
-        if (payload == null || payload.ExpiresAtUtc <= DateTime.UtcNow) return;
+        if (payload == null || string.IsNullOrEmpty(payload.PinHash)) return;
 
-        payload.MasterPassword = newMasterPassword;
-        byte[] plainBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        byte[] protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(_vaultFilePath, protectedBytes);
+        payload.MasterPassword = masterPassword;
+        payload.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
+        SavePayload(payload);
     }
-    /// <summary>
-    /// Ändert die kurze App-PIN einer bestehenden 7-Tage-Sitzung (oder legt sie neu an).
-    /// </summary>
+
+    public void UpdateCachedMasterPassword(string newMasterPassword) => RefreshOrUpdateMasterPassword(newMasterPassword);
+
     public bool UpdateAppPin(string currentMasterPassword, string newAppPin)
     {
         var payload = TryLoadPayload();
-        string master = (payload != null && payload.ExpiresAtUtc > DateTime.UtcNow && !string.IsNullOrEmpty(payload.MasterPassword))
+        string master = (payload != null && !string.IsNullOrEmpty(payload.MasterPassword))
             ? payload.MasterPassword
             : currentMasterPassword;
 
@@ -103,6 +93,13 @@ public partial class VaultService
             File.Delete(_vaultFilePath);
     }
 
+    private void SavePayload(VaultPayload payload)
+    {
+        byte[] plainBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
+        byte[] protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(_vaultFilePath, protectedBytes);
+    }
+
     private VaultPayload? TryLoadPayload()
     {
         try
@@ -112,22 +109,15 @@ public partial class VaultService
             byte[] plainBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
             return JsonSerializer.Deserialize<VaultPayload>(Encoding.UTF8.GetString(plainBytes));
         }
-        catch
-        {
-            return null;
-        }
+        catch { return null; }
     }
 
-    public static string ComputeSha256(string input)
-    {
-        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
-        return Convert.ToHexString(bytes);
-    }
+    public static string ComputeSha256(string input) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
 
     public static string ComputeFileSha256(string filePath)
     {
         using var stream = File.OpenRead(filePath);
-        byte[] bytes = SHA256.HashData(stream);
-        return Convert.ToHexString(bytes);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 }

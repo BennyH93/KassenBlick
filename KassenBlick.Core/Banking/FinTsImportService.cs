@@ -27,12 +27,12 @@ public class FinTsImportService
 
     public async Task<BankSyncSummary> SyncAccountsForLoginAsync(
     List<BankAccount> accountsWithSameLogin,
+    string finTsUserId,
     string onlineBankingPin,
     List<BookingCategory> categories,
     Func<string, Task<string>> promptTanCallback,
     string actor,
     int lookbackDays = 60)
-
     {
         var first = accountsWithSameLogin.First();
         var messages = new List<string>();
@@ -43,7 +43,7 @@ public class FinTsImportService
         {
             Blz = int.Parse(first.Blz),
             Url = first.FinTsUrl,
-            UserId = first.FinTsUserId,
+            UserId = finTsUserId.Trim(),
             Pin = onlineBankingPin,
             Iban = firstCleanIban,
             Bic = first.Bic,
