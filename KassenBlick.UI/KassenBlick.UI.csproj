@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- hier Version hochzÃƒÂ¤hlen -->
-    <!-- dann im Terminal ".\Neues_Release.ps1" ausfÃƒÂ¼hren	-->
-    <Version>1.0.261215-2321</Version>
+    <!-- hier Version hochzÃƒÆ’Ã‚Â¤hlen -->
+    <!-- dann im Terminal ".\Neues_Release.ps1" ausfÃƒÆ’Ã‚Â¼hren	-->
+    <Version>1.0.261215-dev.261215-2321</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
