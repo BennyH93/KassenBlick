@@ -136,6 +136,8 @@ public partial class BankSetupWindow : Window
 
     private async void BtnSaveSelection_Click(object sender, RoutedEventArgs e)
     {
+        var savedAccounts = new List<BankAccount>();
+
         foreach (var item in _discovered)
         {
             if (item.IsSelected)
@@ -155,6 +157,7 @@ public partial class BankSetupWindow : Window
                     OfficialBankLabel = $"{item.BankName} – {item.Iban}",
                 };
                 AppSession.Repo!.UpsertBankAccount(account, AppSession.CurrentActor);
+                savedAccounts.Add(account);
             }
             else if (item.IsAlreadyInDatabase && item.ExistingDatabaseId != null)
             {
@@ -167,7 +170,46 @@ public partial class BankSetupWindow : Window
             }
         }
 
-        await AppSession.Sync!.PushAfterSaveAsync();
+        // Direkt nach Einrichtung ersten Umsatz- & Saldoabruf durchführen, damit der Kontostand sofort aktuell ist
+        string userId = TxtUserId.Text.Trim();
+        string pin = PwdBankPin.Password;
+        if (savedAccounts.Count > 0 && !string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(pin))
+        {
+            try
+            {
+                BtnSaveSelection.IsEnabled = false;
+                BtnFetchAccounts.IsEnabled = false;
+                TxtStatus.Text = $"Rufe aktuellen Kontostand & Umsätze ab ({savedAccounts.Count} Konto/Konten)...";
+
+                var importer = new FinTsImportService(AppSession.Repo!);
+                await importer.SyncAccountsForLoginAsync(
+                    savedAccounts,
+                    userId,
+                    pin,
+                    AppSession.Config.Categories,
+                    msg => Dispatcher.InvokeAsync(() =>
+                    {
+                        MessageBox.Show(msg + "\n\nFalls SecureGo plus / App-Freigabe: Bitte jetzt am Handy bestätigen und danach OK klicken.",
+                            "TAN-Freigabe", MessageBoxButton.OK, MessageBoxImage.Information);
+                        return "";
+                    }).Task,
+                    AppSession.CurrentActor);
+
+                AppSession.Vault.TouchLocalBankLogin(savedAccounts[0].Blz);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Die Konten wurden gespeichert, aber der erste automatische Saldoabruf konnte noch nicht abgeschlossen werden:\n\n" + ex.Message,
+                    "Hinweis zum ersten Abruf",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        if (AppSession.Sync != null)
+            await AppSession.Sync.PushAfterSaveAsync();
+
         DialogResult = true;
         Close();
     }

@@ -5,6 +5,9 @@ title KassenBlick Auto-Release
 :: Liest die Version aus KassenBlick.UI.csproj aus und haengt -JJMMDD-HHmm an
 for /f "delims=" %%i in ('powershell -NoProfile -Command "$xml = [xml](Get-Content 'KassenBlick.UI\KassenBlick.UI.csproj'); $ver = ($xml.Project.PropertyGroup.Version, $xml.Project.PropertyGroup.VersionPrefix, $xml.Project.PropertyGroup.AssemblyVersion, '1.0.0' | Where-Object { $_ } | Select-Object -First 1).Trim(); $date = Get-Date -Format 'yyMMdd-HHmm'; Write-Output ('v' + $ver + '-' + $date)"') do set version=%%i
 
+:: Ermittelt automatisch deinen GitHub-Benutzernamen und Projektnamen aus Git
+for /f "delims=" %%i in ('powershell -NoProfile -Command "$url = git remote get-url origin; if ($url -match 'github\.com[:/](.+?)(?:\.git)?$') { $matches[1] }"') do set repo=%%i
+
 echo ==========================================
 echo  Starte Release: %version%
 echo ==========================================
@@ -25,7 +28,27 @@ git push origin %version%
 
 echo.
 echo ==========================================
-echo FERTIG! GitHub baut jetzt KassenBlick.exe!
+echo  Warte auf GitHub-Build (dauert ca. 1-2 Min)...
 echo ==========================================
-timeout /t 5 > nul
 
+powershell -NoProfile -Command ^
+  "$uri = 'https://github.com%'; " ^
+  "$ready = $false; " ^
+  "while (-not $ready) { " ^
+  "  Start-Sleep -Seconds 5; " ^
+  "  try { " ^
+  "    $res = Invoke-RestMethod -Uri $uri -Headers @{'User-Agent'='PowerShell'} -ErrorAction Stop; " ^
+  "    $asset = $res.assets | Where-Object { $_.name -eq 'KassenBlick.exe' }; " ^
+  "    if ($asset -and $asset.state -eq 'uploaded') { " ^
+  "      Write-Host ''; " ^
+  "      Write-Host '==========================================' -ForegroundColor Green; " ^
+  "      Write-Host ' FERTIG! KassenBlick.exe ist online!' -ForegroundColor Green; " ^
+  "      Write-Host (' Download: ' + $asset.browser_download_url) -ForegroundColor Cyan; " ^
+  "      Write-Host '==========================================' -ForegroundColor Green; " ^
+  "      $ready = $true; " ^
+  "    } else { Write-Host -NoNewline '.' } " ^
+  "  } catch { Write-Host -NoNewline '.' } " ^
+  "}"
+
+echo.
+pause
