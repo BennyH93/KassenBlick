@@ -10,6 +10,7 @@ for /f "delims=" %%i in ('powershell -NoProfile -Command "$url = git remote get-
 
 echo ==========================================
 echo  Starte Release: %version%
+echo  Repository:     %repo%
 echo ==========================================
 echo.
 
@@ -47,7 +48,10 @@ powershell -NoProfile -Command ^
   "      Write-Host '==========================================' -ForegroundColor Green; " ^
   "      $ready = $true; " ^
   "    } else { Write-Host -NoNewline '.' } " ^
-  "  } catch { Write-Host -NoNewline '.' } " ^
+  "  } catch { " ^
+  "    if ($_.Exception.Response.StatusCode.value__ -eq 404) { Write-Host -NoNewline '.' } " ^
+  "    else { Write-Host (' [Hinweis: ' + $_.Exception.Message + '] ') } " ^
+  "  } " ^
   "}"
 
 echo.

@@ -3,7 +3,7 @@
   <PropertyGroup>
 	  <!-- hier Version hochzählen -->
 	  <!-- dann im Terminal ".\Neues_Release.ps1" ausführen	-->
-	 <Version>1.0.1001</Version>
+	 <Version>1.0.1002</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
