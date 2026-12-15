@@ -2,8 +2,8 @@
 chcp 65001 > nul
 title KassenBlick Auto-Release
 
-:: Erstellt automatisch eine eindeutige Version aus Datum & Uhrzeit (z.B. v2026.12.15-2234)
-for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format 'vyyyy.MM.dd-HHmm'"') do set version=%%i
+:: Liest die Version aus KassenBlick.UI.csproj aus und haengt -JJMMDD-HHmm an
+for /f "delims=" %%i in ('powershell -NoProfile -Command "$xml = [xml](Get-Content 'KassenBlick.UI\KassenBlick.UI.csproj'); $ver = ($xml.Project.PropertyGroup.Version, $xml.Project.PropertyGroup.VersionPrefix, $xml.Project.PropertyGroup.AssemblyVersion, '1.0.0' | Where-Object { $_ } | Select-Object -First 1).Trim(); $date = Get-Date -Format 'yyMMdd-HHmm'; Write-Output ('v' + $ver + '-' + $date)"') do set version=%%i
 
 echo ==========================================
 echo  Starte Release: %version%
@@ -28,3 +28,4 @@ echo ==========================================
 echo FERTIG! GitHub baut jetzt KassenBlick.exe!
 echo ==========================================
 timeout /t 5 > nul
+
