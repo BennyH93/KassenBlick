@@ -17,22 +17,13 @@ public partial class BankSetupWindow : Window
     private readonly string? _preselectBlz;
     private bool _suppressSearch;
 
-    private static string CatalogJsonPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "KassenBlick",
-        "banks.json");
-
     public BankSetupWindow(string? preselectBlz = null)
     {
         InitializeComponent();
         _preselectBlz = preselectBlz?.Trim();
-        AppSession.BankCatalog.LoadFromJsonFile(CatalogJsonPath);
+        AppSession.BankCatalog.LoadBuiltInBanks();
         ListBanks.ItemsSource = AppSession.BankCatalog.Search("");
-
-        if (AppSession.BankCatalog.AllEntries.Count == 0)
-            _ = AutoLoadBanksAsync();
-        else
-            ApplyPreselectionIfRequested();
+        ApplyPreselectionIfRequested();
     }
 
     private void ApplyPreselectionIfRequested()
@@ -51,15 +42,6 @@ public partial class BankSetupWindow : Window
         TxtUserId.Focus();
     }
 
-    private async Task AutoLoadBanksAsync()
-    {
-        TxtStatus.Text = "Lade deutsches Bankenverzeichnis im Hintergrund...";
-        int count = await AppSession.BankCatalog.DownloadAndBuildFromBundesbankAsync(CatalogJsonPath);
-        ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text);
-        TxtStatus.Text = $"{count} deutsche Banken bereit.";
-        ApplyPreselectionIfRequested();
-    }
-
     private void TxtBankSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_suppressSearch) return;
@@ -70,21 +52,6 @@ public partial class BankSetupWindow : Window
     {
         _selectedBank = ListBanks.SelectedItem as BankCatalogEntry;
         if (ListBanks.Items.Count == 1) ListBanks.SelectedIndex = 0;
-    }
-
-    private async void BtnImportBlzFile_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            TxtStatus.Text = "Lade aktuelle Bankliste von der Deutschen Bundesbank...";
-            int count = await AppSession.BankCatalog.DownloadAndBuildFromBundesbankAsync(CatalogJsonPath);
-            ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text);
-            TxtStatus.Text = $"{count} deutsche Banken aktuell von der Bundesbank geladen!";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("Online-Download fehlgeschlagen: " + ex.Message, "Hinweis", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
     }
 
     private async void BtnFetchAccounts_Click(object sender, RoutedEventArgs e)

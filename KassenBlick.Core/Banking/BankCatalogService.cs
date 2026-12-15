@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace KassenBlick.Core.Banking;
 
@@ -24,76 +25,69 @@ public partial class BankCatalogService
 
     public IReadOnlyList<BankCatalogEntry> AllEntries => _entries;
 
-    /// <summary>
-    /// Lädt eine JSON-Bankliste (Format: [{"blz":"...","bic":"...","name":"...","city":"...","url":"..."}])
-    /// und ergänzt fehlende FinTS-URLs automatisch anhand der deutschen Institutsgruppen-Logik.
-    /// </summary>
+    public BankCatalogService()
+    {
+        LoadBuiltInBanks();
+    }
+
+    public void LoadBuiltInBanks()
+    {
+        _entries.Clear();
+        _entries.AddRange(new[]
+        {
+            new BankCatalogEntry("12030000", "BYLADEM1001", "DKB Deutsche Kreditbank", "Berlin", "https://dkb.de"),
+            new BankCatalogEntry("50010517", "INGDDEFFXXX", "ING-DiBa", "Frankfurt am Main", "https://ing.de"),
+            new BankCatalogEntry("43060967", "GENODEM1GLS", "GLS Gemeinschaftsbank", "Bochum", "https://atruvia.de"),
+            new BankCatalogEntry("37020500", "BFSWDE33XXX", "Bank für Sozialwirtschaft (SozialBank)", "Köln", "https://sozialbank.de"),
+            new BankCatalogEntry("62090100", "GENODES1VHB", "Volksbank Heilbronn", "Heilbronn", "https://atruvia.de"),
+            new BankCatalogEntry("62050000", "HEISDE66XXX", "Kreissparkasse Heilbronn", "Heilbronn", "https://s-fints-pt-bw.de"),
+            new BankCatalogEntry("60050101", "SOLADEST600", "BW-Bank (Landesbank Baden-Württemberg)", "Stuttgart", "https://s-fints-pt-bw.de"),
+            new BankCatalogEntry("50040000", "COBADEFFXXX", "Commerzbank", "Frankfurt am Main", "https://commerzbank.de"),
+            new BankCatalogEntry("10070000", "DEUTDEBBXXX", "Deutsche Bank", "Berlin", "https://db.com"),
+            new BankCatalogEntry("10010010", "PBNKDEFFXXX", "Postbank", "Berlin", "https://postbank.de"),
+            new BankCatalogEntry("50031000", "TRODDEF1XXX", "Triodos Bank Deutschland", "Frankfurt am Main", "https://atruvia.de"),
+            new BankCatalogEntry("83094495", "GENODEF1ETK", "EthikBank", "Eisenberg", "https://atruvia.de"),
+            new BankCatalogEntry("52060410", "GENODEF1EK1", "Evangelische Bank", "Kassel", "https://atruvia.de"),
+            new BankCatalogEntry("37060193", "GENODED1PAX", "Pax-Bank", "Köln", "https://atruvia.de")
+        });
+    }
+
     public void LoadFromJsonFile(string jsonPath)
     {
+        if (_entries.Count == 0)
+            LoadBuiltInBanks();
+
         if (!File.Exists(jsonPath)) return;
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
-        _entries.Clear();
-
-        foreach (var item in doc.RootElement.EnumerateArray())
+        try
         {
-            string blz = item.TryGetProperty("blz", out var b) ? b.GetString() ?? "" : "";
-            string bic = item.TryGetProperty("bic", out var c) ? c.GetString() ?? "" : "";
-            string name = item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-            string city = item.TryGetProperty("city", out var o) ? o.GetString() ?? "" : "";
-            string url = item.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "";
+            using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                string blz = item.TryGetProperty("blz", out var b) ? b.GetString() ?? "" : "";
+                string bic = item.TryGetProperty("bic", out var c) ? c.GetString() ?? "" : "";
+                string name = item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                string city = item.TryGetProperty("city", out var o) ? o.GetString() ?? "" : "";
+                string url = InferFinTsUrlFromBlz(blz);
+                if (string.IsNullOrWhiteSpace(url) && item.TryGetProperty("url", out var u))
+                    url = u.GetString() ?? "";
 
-            if (string.IsNullOrWhiteSpace(url))
-                url = InferFinTsUrlFromBlz(blz);
-
-            if (!string.IsNullOrWhiteSpace(blz) && !string.IsNullOrWhiteSpace(name))
-                _entries.Add(new BankCatalogEntry(blz.Trim(), bic.Trim().ToUpperInvariant(), name.Trim(), city.Trim(), url.Trim()));
+                if (!string.IsNullOrWhiteSpace(blz) && !string.IsNullOrWhiteSpace(name) && !_entries.Any(e => e.Blz == blz.Trim()))
+                    _entries.Add(new BankCatalogEntry(blz.Trim(), bic.Trim().ToUpperInvariant(), name.Trim(), city.Trim(), url.Trim()));
+            }
         }
+        catch { }
     }
 
-    /// <summary>
-    /// Importiert die offizielle kostenlose Bundesbank-BLZ-Textdatei (blz-aktuell-txt-data.txt / .csv)
-    /// und baut daraus automatisch den kompletten deutschen Bankenkatalog mit BIC & FinTS-URLs.
-    /// </summary>
-    public int ImportBundesbankBlzFile(string filePath, string targetJsonPath)
-    {
-        var lines = File.ReadAllLines(filePath, System.Text.Encoding.Latin1);
-        var map = new Dictionary<string, BankCatalogEntry>();
-
-        foreach (string line in lines)
-        {
-            if (line.Length < 150) continue;
-            string blz = line.Substring(0, 8).Trim();
-            string merkmal = line.Substring(8, 1); // '1' = bankleitzahlführendes Institut
-            if (merkmal != "1") continue;
-
-            string name = line.Substring(9, 58).Trim();
-            string city = line.Substring(72, 35).Trim();
-            string bic = line.Substring(139, 11).Trim().ToUpperInvariant();
-            string url = InferFinTsUrlFromBlz(blz);
-
-            map[blz] = new BankCatalogEntry(blz, bic, name, city, url);
-        }
-
-        _entries.Clear();
-        _entries.AddRange(map.Values.OrderBy(e => e.BankName));
-
-        var exportObjects = _entries.Select(e => new { blz = e.Blz, bic = e.Bic, name = e.BankName, city = e.City, url = e.FinTsUrl });
-        File.WriteAllText(targetJsonPath, JsonSerializer.Serialize(exportObjects, new JsonSerializerOptions { WriteIndented = true }));
-        return _entries.Count;
-    }
-
-    /// <summary>
-    /// Live-Suche wie bei Sofortüberweisung: filtert nach Bankname, Stadt, BLZ oder BIC.
-    /// </summary>
     public List<BankCatalogEntry> Search(string query, int maxResults = 25)
     {
         if (string.IsNullOrWhiteSpace(query))
             return _entries.Take(maxResults).ToList();
 
-        var tokens = query.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string trimmed = query.Trim();
+        var tokens = trimmed.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        return _entries
+        var matches = _entries
             .Where(e => tokens.All(t =>
                 e.BankName.Contains(t, StringComparison.OrdinalIgnoreCase) ||
                 e.City.Contains(t, StringComparison.OrdinalIgnoreCase) ||
@@ -101,25 +95,51 @@ public partial class BankCatalogService
                 e.Bic.StartsWith(t, StringComparison.OrdinalIgnoreCase)))
             .Take(maxResults)
             .ToList();
+
+        // Falls eine 8-stellige BLZ (z. B. regionale Volksbank oder Sparkasse) eingegeben wurde, die noch nicht in der Liste steht:
+        if (matches.Count == 0 && Regex.IsMatch(trimmed, @"^\d{8}$"))
+        {
+            string inferredUrl = InferFinTsUrlFromBlz(trimmed);
+            if (!string.IsNullOrWhiteSpace(inferredUrl))
+            {
+                string groupLabel = trimmed[3] switch
+                {
+                    '6' or '9' => "Volksbank / Raiffeisenbank",
+                    '5' => "Sparkasse",
+                    _ => "Bank"
+                };
+                matches.Add(new BankCatalogEntry(trimmed, "", $"{groupLabel} (BLZ {trimmed})", "", inferredUrl));
+            }
+        }
+
+        return matches;
     }
 
     public static string InferFinTsUrlFromBlz(string blz)
     {
+        blz = (blz ?? "").Trim();
         if (blz.Length != 8) return "";
-        char groupDigit = blz[3];
 
+        if (blz == "12030000") return "https://dkb.de";
+        if (blz == "50010517") return "https://ing.de";
+        if (blz == "37020500") return "https://sozialbank.de";
+        if (blz == "50040000") return "https://commerzbank.de";
+        if (blz == "10070000") return "https://db.com";
+        if (blz == "10010010") return "https://postbank.de";
+
+        char groupDigit = blz[3];
         if (groupDigit == '6' || groupDigit == '9')
-            return string.Concat("https://", "fints2.atruvia.de", "/cgi-bin/hbciservlet");
+            return "https://atruvia.de";
 
         if (groupDigit == '5')
         {
             return blz[0] switch
             {
-                '6' => string.Concat("https://", "banking-bw1.s-fints-pt-bw.de", "/fints30"),
-                '7' => string.Concat("https://", "banking-by1.s-fints-pt-by.de", "/fints30"),
-                '5' => string.Concat("https://", "banking-he1.s-fints-pt-he.de", "/fints30"),
-                '3' or '4' => string.Concat("https://", "banking-nw1.s-fints-pt-nw.de", "/fints30"),
-                _ => string.Concat("https://", "banking-ni1.s-fints-pt-ni.de", "/fints30")
+                '6' => "https://s-fints-pt-bw.de",
+                '7' => "https://s-fints-pt-by.de",
+                '5' => "https://s-fints-pt-he.de",
+                '3' or '4' => "https://s-fints-pt-nw.de",
+                _ => "https://s-fints-pt-ni.de"
             };
         }
 

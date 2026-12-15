@@ -2,21 +2,27 @@
 chcp 65001 > nul
 title KassenBlick Auto-Release
 
-:: Liest die Version aus KassenBlick.UI.csproj aus und haengt -JJMMDD-HHmm an
-for /f "delims=" %%i in ('powershell -NoProfile -Command "$xml = [xml](Get-Content 'KassenBlick.UI\KassenBlick.UI.csproj'); $ver = ($xml.Project.PropertyGroup.Version, $xml.Project.PropertyGroup.VersionPrefix, $xml.Project.PropertyGroup.AssemblyVersion, '1.0.0' | Where-Object { $_ } | Select-Object -First 1).Trim(); $date = Get-Date -Format 'yyMMdd-HHmm'; Write-Output ('v' + $ver + '-' + $date)"') do set version=%%i
+:: ==========================================
+:: EINSTELLUNG (Hier einfach umschalten):
+:: DEV     = Version + Datum & Uhrzeit (z.B. v1.1-261215-2310)
+:: RELEASE = Saubere Version aus .csproj (z.B. v1.1)
+:: ==========================================
+set MODE=DEV
+:: set MODE=RELEASE
 
-:: Ermittelt automatisch deinen GitHub-Benutzernamen und Projektnamen aus Git
-for /f "delims=" %%i in ('powershell -NoProfile -Command "$url = git remote get-url origin; if ($url -match 'github\.com[:/](.+?)(?:\.git)?$') { $matches[1] }"') do set repo=%%i
+
+:: Liest die Basis-Version aus der .csproj (z.B. 1.1) und baut den Tag zusammen
+for /f "delims=" %%i in ('powershell -NoProfile -Command "$xml = [xml](Get-Content 'KassenBlick.UI\KassenBlick.UI.csproj'); $ver = ($xml.Project.PropertyGroup.Version, $xml.Project.PropertyGroup.VersionPrefix, $xml.Project.PropertyGroup.AssemblyVersion, '1.1' | Where-Object { $_ } | Select-Object -First 1).Trim(); if ('%MODE%' -eq 'DEV') { $date = Get-Date -Format 'yyMMdd-HHmm'; Write-Output ('v' + $ver + '-' + $date) } else { Write-Output ('v' + $ver) }"') do set version=%%i
 
 echo ==========================================
-echo  Starte Release: %version%
-echo  Repository:     %repo%
+echo  Modus:   %MODE%
+echo  Release: %version%
 echo ==========================================
 echo.
 
 echo [1/4] Speichere alle aktuellen Aenderungen...
 git add .
-git commit -m "Update fuer Release %version%"
+git commit -m "Update fuer %version%"
 
 echo [2/4] Lade Code auf GitHub hoch...
 git push
@@ -29,30 +35,6 @@ git push origin %version%
 
 echo.
 echo ==========================================
-echo  Warte auf GitHub-Build (dauert ca. 1-2 Min)...
+echo  FERTIG! %version% wird auf GitHub gebaut.
 echo ==========================================
-
-powershell -NoProfile -Command ^
-  "$uri = 'https://github.com%'; " ^
-  "$ready = $false; " ^
-  "while (-not $ready) { " ^
-  "  Start-Sleep -Seconds 5; " ^
-  "  try { " ^
-  "    $res = Invoke-RestMethod -Uri $uri -Headers @{'User-Agent'='PowerShell'} -ErrorAction Stop; " ^
-  "    $asset = $res.assets | Where-Object { $_.name -eq 'KassenBlick.exe' }; " ^
-  "    if ($asset -and $asset.state -eq 'uploaded') { " ^
-  "      Write-Host ''; " ^
-  "      Write-Host '==========================================' -ForegroundColor Green; " ^
-  "      Write-Host ' FERTIG! KassenBlick.exe ist online!' -ForegroundColor Green; " ^
-  "      Write-Host (' Download: ' + $asset.browser_download_url) -ForegroundColor Cyan; " ^
-  "      Write-Host '==========================================' -ForegroundColor Green; " ^
-  "      $ready = $true; " ^
-  "    } else { Write-Host -NoNewline '.' } " ^
-  "  } catch { " ^
-  "    if ($_.Exception.Response.StatusCode.value__ -eq 404) { Write-Host -NoNewline '.' } " ^
-  "    else { Write-Host (' [Hinweis: ' + $_.Exception.Message + '] ') } " ^
-  "  } " ^
-  "}"
-
-echo.
 pause
