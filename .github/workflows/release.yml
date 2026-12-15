@@ -1,0 +1,32 @@
+name: Build & Release KassenBlick
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Single-File EXE
+        run: |
+          dotnet publish KassenBlick.UI\KassenBlick.UI.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o .\publish
+          Remove-Item .\publish\*.xml, .\publish\*.pdb -Force -ErrorAction SilentlyContinue
+          Rename-Item .\publish\KassenBlick.UI.exe KassenBlick.exe -Force
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "KassenBlick ${{ github.ref_name }}"
+          files: .\publish\KassenBlick.exe
