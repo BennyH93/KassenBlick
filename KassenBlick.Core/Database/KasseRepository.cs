@@ -87,9 +87,10 @@ public partial class KasseRepository
                 CurrentBalance = Convert.ToDecimal(reader.GetDouble(9)),
                 LastSyncedAt = reader.IsDBNull(10) ? null : DateTime.Parse(reader.GetString(10), null, DateTimeStyles.RoundtripKind),
                 IsActive = reader.GetInt32(11) == 1,
+                SortOrder = reader["SortOrder"] != DBNull.Value ? Convert.ToInt32(reader["SortOrder"]) : 0,
                 OfficialBankLabel = string.IsNullOrWhiteSpace(reader["OfficialBankLabel"]?.ToString())
                     ? $"{reader["BankName"]} – {reader["Iban"]}"
-                   : reader["OfficialBankLabel"]!.ToString()!,
+                    : reader["OfficialBankLabel"]!.ToString()!,
             });
         }
         return list;
@@ -201,11 +202,13 @@ public partial class KasseRepository
                 CurrentBalance = Convert.ToDecimal(reader.GetDouble(9)),
                 LastSyncedAt = reader.IsDBNull(10) ? null : DateTime.Parse(reader.GetString(10), null, DateTimeStyles.RoundtripKind),
                 IsActive = reader.GetInt32(11) == 1,
+                SortOrder = reader["SortOrder"] != DBNull.Value ? Convert.ToInt32(reader["SortOrder"]) : 0,
                 OfficialBankLabel = reader["OfficialBankLabel"]?.ToString() ?? ""
             });
         }
         return list;
     }
+
     public bool TryDeleteBankAccount(string accountId, string actor)
     {
         using var conn = _db.CreateOpenConnection();
@@ -236,6 +239,7 @@ public partial class KasseRepository
             cfg.ReceiptFileNameTemplate,
             cfg.DocumentTypes,
             cfg.Departments,
+            cfg.DepartmentItems,
             cfg.Categories
         };
         string json = System.Text.Json.JsonSerializer.Serialize(shared);
@@ -273,9 +277,11 @@ public partial class KasseRepository
         if (!string.IsNullOrWhiteSpace(loaded.ReceiptFileNameTemplate)) cfg.ReceiptFileNameTemplate = loaded.ReceiptFileNameTemplate;
         if (loaded.DocumentTypes?.Count > 0) cfg.DocumentTypes = loaded.DocumentTypes;
         if (loaded.Departments?.Count > 0) cfg.Departments = loaded.Departments;
+        if (loaded.DepartmentItems?.Count > 0) cfg.DepartmentItems = loaded.DepartmentItems;
         if (loaded.Categories?.Count > 0) cfg.Categories = loaded.Categories;
         return true;
     }
+
 
     public string GetNextSequentialReceiptNumber()
     {

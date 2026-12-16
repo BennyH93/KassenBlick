@@ -1,16 +1,18 @@
-﻿using System;
+﻿using KassenBlick.Core.Models;
+using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using KassenBlick.Core.Models;
+using static KassenBlick.Core.Models.BookingCategory;
 
 namespace KassenBlick.UI;
 
 public partial class SettingsWindow : Window
 {
     private readonly ObservableCollection<BookingCategory> _categories = new();
+    private readonly ObservableCollection<DepartmentItem> _departments = new();
     private readonly ObservableCollection<BankAccount> _accounts = new();
 
     public SettingsWindow(int initialTabIndex = 0)
@@ -19,6 +21,7 @@ public partial class SettingsWindow : Window
         WindowStateHelper.Attach(this, "SettingsWindow");
         LoadValues();
         GridCategories.CellEditEnding += GridCategories_CellEditEnding;
+        GridDepartments.CellEditEnding += GridDepartments_CellEditEnding;
 
         if (initialTabIndex >= 0 && initialTabIndex < MainTabControl.Items.Count)
             MainTabControl.SelectedIndex = initialTabIndex;
@@ -51,7 +54,6 @@ public partial class SettingsWindow : Window
         TxtIncomeTemplate.Text = cfg.IncomePathTemplate;
         TxtFileNameTemplate.Text = cfg.ReceiptFileNameTemplate;
         TxtDocumentTypes.Text = string.Join(", ", cfg.DocumentTypes);
-        TxtDepartments.Text = string.Join(", ", cfg.Departments);
         ChkShowFinTsDebugLog.IsChecked = cfg.ShowFinTsDebugLog;
 
         _categories.Clear();
@@ -59,13 +61,28 @@ public partial class SettingsWindow : Window
             _categories.Add(c);
         GridCategories.ItemsSource = _categories;
 
+        _departments.Clear();
+        if (cfg.DepartmentItems?.Count > 0)
+        {
+            foreach (var d in cfg.DepartmentItems)
+                _departments.Add(d);
+        }
+        else
+        {
+            int idx = 1;
+            foreach (var name in cfg.Departments)
+                _departments.Add(new DepartmentItem { Id = $"BER-{idx++:D2}", Name = name, IsActive = true });
+        }
+        GridDepartments.ItemsSource = _departments;
+
         _accounts.Clear();
-        foreach (var a in AppSession.Repo.GetAllBankAccountsIncludingInactive())
+        foreach (var a in AppSession.Repo!.GetAllBankAccountsIncludingInactive().OrderBy(x => x.SortOrder))
             _accounts.Add(a);
         GridAccounts.ItemsSource = _accounts;
 
         UpdatePathPreview(null, null);
     }
+
     private void TxtInboxFolder_TextChanged(object sender, TextChangedEventArgs e) => UpdateInboxVisualState();
 
     private void UpdateInboxVisualState()
@@ -170,6 +187,59 @@ public partial class SettingsWindow : Window
             _categories.Remove(cat);
         }
     }
+    private void BtnAddDepartment_Click(object sender, RoutedEventArgs e)
+    {
+        string name = TxtNewDeptName.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        var dept = new DepartmentItem { Id = "", Name = name, IsActive = true };
+        _departments.Add(dept);
+        EnsureUniqueDepartmentId(dept);
+        TxtNewDeptName.Text = "";
+    }
+
+    private void BtnDeleteDepartment_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DepartmentItem dept }) return;
+        if (MessageBox.Show(
+            $"Bereich '{dept.Name}' wirklich löschen?\n\nTipp: Nimm lieber nur den Haken bei 'Aktiv' raus, damit bestehende Buchungen ihre Zuordnung behalten.",
+            "Bereich löschen?", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+        {
+            _departments.Remove(dept);
+        }
+    }
+
+    private void GridDepartments_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.Row.Item is not DepartmentItem dept) return;
+        Dispatcher.BeginInvoke(new Action(() => EnsureUniqueDepartmentId(dept)));
+    }
+
+    private void EnsureUniqueDepartmentId(DepartmentItem target)
+    {
+        string slug = System.Text.RegularExpressions.Regex.Replace(
+            (target.Name ?? "NEU").ToUpperInvariant()
+                .Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS"),
+            @"[^A-Z0-9]+", "_").Trim('_');
+        if (string.IsNullOrWhiteSpace(slug)) slug = "NEU";
+
+        string baseId = string.IsNullOrWhiteSpace(target.Id) ? $"BER_{slug}" : target.Id.Trim().ToUpperInvariant();
+        string candidate = baseId;
+        int counter = 2;
+
+        while (_departments.Any(d => !ReferenceEquals(d, target) &&
+                                     string.Equals(d.Id, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = $"{baseId}_{counter++}";
+        }
+
+        if (target.Id != candidate)
+        {
+            target.Id = candidate;
+            GridDepartments.Items.Refresh();
+        }
+    }
+
 
 
 
@@ -179,15 +249,33 @@ public partial class SettingsWindow : Window
         if (setup.ShowDialog() == true)
         {
             _accounts.Clear();
-            foreach (var a in AppSession.Repo!.GetAllBankAccountsIncludingInactive())
+            foreach (var a in AppSession.Repo!.GetAllBankAccountsIncludingInactive().OrderBy(x => x.SortOrder))
                 _accounts.Add(a);
         }
     }
-    private void BtnManageAccounts_Click(object sender, RoutedEventArgs e)
+
+    private void AccountCardField_GotFocus(object sender, RoutedEventArgs e)
     {
-        var dlg = new ManageAccountsWindow { Owner = this };
-        if (dlg.ShowDialog() == true)
-            LoadValues();
+        if (sender is FrameworkElement { DataContext: BankAccount acc })
+            GridAccounts.SelectedItem = acc;
+    }
+
+    private void BtnMoveAccountUp_Click(object sender, RoutedEventArgs e)
+    {
+        int idx = GridAccounts.SelectedIndex;
+        if (idx <= 0) return;
+
+        _accounts.Move(idx, idx - 1);
+        GridAccounts.SelectedIndex = idx - 1;
+    }
+
+    private void BtnMoveAccountDown_Click(object sender, RoutedEventArgs e)
+    {
+        int idx = GridAccounts.SelectedIndex;
+        if (idx < 0 || idx >= _accounts.Count - 1) return;
+
+        _accounts.Move(idx, idx + 1);
+        GridAccounts.SelectedIndex = idx + 1;
     }
 
     private void BtnClearBankPins_Click(object sender, RoutedEventArgs e)
@@ -256,14 +344,25 @@ public partial class SettingsWindow : Window
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct()
             .ToList();
-        cfg.Departments = TxtDepartments.Text
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        cfg.DepartmentItems = _departments.ToList();
+        cfg.Departments = _departments
+            .Where(d => d.IsActive && !string.IsNullOrWhiteSpace(d.Name))
+            .Select(d => d.Name.Trim())
             .Distinct()
             .ToList();
         cfg.Categories = _categories.ToList();
         cfg.ShowFinTsDebugLog = ChkShowFinTsDebugLog.IsChecked == true;
 
-        foreach (var a in _accounts) AppSession.Repo!.UpsertBankAccount(a, AppSession.CurrentActor);
+        for (int i = 0; i < _accounts.Count; i++)
+        {
+            var a = _accounts[i];
+            if (string.IsNullOrWhiteSpace(a.DisplayName))
+                a.DisplayName = string.IsNullOrWhiteSpace(a.Iban) ? "Barkasse" : a.Iban;
+
+            a.Iban = a.Iban?.Trim() ?? "";
+            a.SortOrder = i;
+            AppSession.Repo!.UpsertBankAccount(a, AppSession.CurrentActor);
+        }
 
         AppSession.Repo!.SaveSharedOrgSettings(cfg, AppSession.CurrentActor);
         AppSession.SaveConfig(cfg);
@@ -288,6 +387,7 @@ public partial class SettingsWindow : Window
             string s when s.StartsWith("ZWECK") => "ZWECK",
             string s when s.StartsWith("VERMOE") || s.StartsWith("VERMÖ") => "VERM",
             string s when s.StartsWith("WIRT") => "WIRT",
+            string s when s.StartsWith("GELD") || s.StartsWith("TRANS") => "TR",
             _ => "KAT"
         };
 

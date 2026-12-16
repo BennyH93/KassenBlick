@@ -144,16 +144,40 @@ public partial class MainWindow : Window
 
     private void ReloadAccounts()
     {
+        // Vorher ausgewähltes Konto merken (Id ist ein string)
+        string? previousId = _selectedAccount?.Id;
+
         var accounts = AppSession.Repo!.GetAllBankAccounts();
         CmbAccounts.ItemsSource = accounts;
-        if (accounts.Count > 0) CmbAccounts.SelectedIndex = 0;
-        else TxtStatusBar.Text = "Noch kein Konto eingerichtet – klicke oben auf '+ Bankkonto / Kasse'.";
+
+        if (accounts.Count > 0)
+        {
+            var match = !string.IsNullOrEmpty(previousId)
+                ? accounts.FirstOrDefault(a => a.Id == previousId)
+                : null;
+
+            CmbAccounts.SelectedItem = match ?? accounts[0];
+        }
+        else
+        {
+            TxtStatusBar.Text = "Noch kein Konto eingerichtet – öffne oben 'Datei → Einstellungen...' und lege ein Bankkonto oder eine Handkasse an.";
+        }
     }
 
     private void CmbAccounts_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         _selectedAccount = CmbAccounts.SelectedItem as BankAccount;
-        if (_selectedAccount == null) return;
+        if (_selectedAccount == null)
+        {
+            BtnNewManualBooking.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // + Buchung nur anzeigen, wenn es ein manuelles Konto / Handkasse ohne Online-Abruf ist
+        BtnNewManualBooking.Visibility = !_selectedAccount.IsAutomaticSync
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
         TxtAccountBalance.Text = $"Saldo: {_selectedAccount.CurrentBalance:N2} EUR";
         ReloadTransactions();
     }

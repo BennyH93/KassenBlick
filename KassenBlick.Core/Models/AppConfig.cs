@@ -56,41 +56,55 @@ public class AppConfig
     public List<string> Departments { get; set; } = new()
     {
         "Verein allgemein",
-        "Jugendrotkreuz",
-        "Bereitschaft",
-        "Bevölkerungsschutz",
-        "EinsatzEinheit"
+        "Jugendabteilung",
+        "Veranstaltungen",
+        "Verwaltung / Vorstand"
     };
+    // Strukturierte Bereiche mit stabiler ID (für Statistik & Auswertungen)
+    public List<DepartmentItem> DepartmentItems { get; set; } = DepartmentItem.GetDefaultDepartments();
     public bool IsInitialSetupCompleted { get; set; }
     public string UserDisplayName { get; set; } = "";
     public bool ShowFinTsDebugLog { get; set; } = false;
-
 }
 
 public class BookingCategory
 {
     public string Id { get; set; } = "";
-    public string Sphere { get; set; } = "Ideeller Bereich"; // Ideell, Zweckbetrieb, Vermögensverwaltung, Wirtschaftlich
+    public string Sphere { get; set; } = "Ideeller Bereich";
     public string Name { get; set; } = "";
     public bool IsActive { get; set; } = true;
     public string DisplayWithSphere => string.IsNullOrWhiteSpace(Sphere) ? Name : $"{Name} ({Sphere})";
 
     public static List<BookingCategory> GetDefaultCategories() => new()
     {
-        new() { Id = "ID-01", Sphere = "Ideeller Bereich", Name = "Spenden / Fördermitglieder" },
-        new() { Id = "ID-02", Sphere = "Ideeller Bereich", Name = "Zuschüsse Gemeinde" },
-        new() { Id = "ID-03", Sphere = "Ideeller Bereich", Name = "Zuschüsse Bevölkerungsschutz" },
-        new() { Id = "ID-04", Sphere = "Ideeller Bereich", Name = "Einsatzkleidung & Dienstausrüstung" },
-        new() { Id = "ID-05", Sphere = "Ideeller Bereich", Name = "Aus- und Fortbildung / Helferverpflegung" },
-        new() { Id = "ID-06", Sphere = "Ideeller Bereich", Name = "Büro, IT, Kontoführung" },
-        new() { Id = "ID-07", Sphere = "Ideeller Bereich", Name = "Sonstige Fördermittel" },
-        new() { Id = "ZB-01", Sphere = "Zweckbetrieb", Name = "Sanitätsdienste" },
-        new() { Id = "ZB-02", Sphere = "Zweckbetrieb", Name = "Einsätze" },
-        new() { Id = "ZB-03", Sphere = "Zweckbetrieb", Name = "Blutspende" },
-        new() { Id = "ZB-04", Sphere = "Zweckbetrieb", Name = "Breitenausbildung" },
+        new() { Id = "ID-01", Sphere = "Ideeller Bereich", Name = "Mitgliedsbeiträge" },
+        new() { Id = "ID-02", Sphere = "Ideeller Bereich", Name = "Spenden & Zuwendungen" },
+        new() { Id = "ID-03", Sphere = "Ideeller Bereich", Name = "Zuschüsse & Fördermittel" },
+        new() { Id = "ID-04", Sphere = "Ideeller Bereich", Name = "Verwaltung, Büro & IT" },
+        new() { Id = "ID-05", Sphere = "Ideeller Bereich", Name = "Aus- und Fortbildung" },
+        new() { Id = "ID-06", Sphere = "Ideeller Bereich", Name = "Mitgliederpflege & Ehrungen" },
+        new() { Id = "ZB-01", Sphere = "Zweckbetrieb", Name = "Satzungsgemäße Veranstaltungen & Kurse" },
+        new() { Id = "ZB-02", Sphere = "Zweckbetrieb", Name = "Ausrüstung & Verbrauchsmaterial Zweckbetrieb" },
         new() { Id = "VV-01", Sphere = "Vermögensverwaltung", Name = "Zinserträge & Rücklagen" },
-        new() { Id = "WG-01", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Bewirtung Feste" },
-        new() { Id = "WG-02", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Altkleider" }
+        new() { Id = "VV-02", Sphere = "Vermögensverwaltung", Name = "Vermietung & Verpachtung" },
+        new() { Id = "WG-01", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Feste, Bewirtung & Verkauf" },
+        new() { Id = "WG-02", Sphere = "Wirtschaftlicher Geschäftsbetrieb", Name = "Sponsoring & Werbung" },
+        new() { Id = "TR-01", Sphere = "Geldtransfer / Neutral", Name = "Geldtransfer / Umbuchung (eigenes Konto)" }
     };
-
 }
+
+public class DepartmentItem
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+
+    public static List<DepartmentItem> GetDefaultDepartments() => new()
+    {
+        new() { Id = "BER-01", Name = "Verein allgemein" },
+        new() { Id = "BER-02", Name = "Jugendabteilung" },
+        new() { Id = "BER-03", Name = "Veranstaltungen" },
+        new() { Id = "BER-04", Name = "Verwaltung / Vorstand" }
+    };
+}
+

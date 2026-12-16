@@ -2,8 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="KassenBlick – Anmeldung" Height="500" Width="430"
+        MinHeight="430" MinWidth="380"
         Icon="Assets/KassenBlickLogo.ico"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F4F6F9" FontFamily="Segoe UI">
 
     <Border Background="White" CornerRadius="10" Margin="20" Padding="24" BorderBrush="#E0E4E8" BorderThickness="1">
