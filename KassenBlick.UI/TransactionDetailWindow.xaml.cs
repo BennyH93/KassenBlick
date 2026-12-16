@@ -86,6 +86,7 @@ public partial class TransactionDetailWindow : Window
         BtnSave.IsEnabled = canEdit;
         BtnAttach.IsEnabled = canEdit;
         BtnAttachFromInbox.IsEnabled = canEdit;
+        BtnRemoveAttachment.Visibility = isDraft ? Visibility.Visible : Visibility.Collapsed;
         BtnReplaceAttachment.IsEnabled = canEdit;
 
         BtnLockBuchung.Visibility = isDraft ? Visibility.Visible : Visibility.Collapsed;
@@ -95,7 +96,6 @@ public partial class TransactionDetailWindow : Window
 
         TxtStatusBadge.Text = isDraft ? "Entwurf (bearbeitbar)"
                         : _editModeUnlocked ? "Buchung festgeschrieben – Korrekturmodus aktiv" : "Buchung festgeschrieben (geschützt)";
-
 
         if (!isDraft)
         {
@@ -264,7 +264,7 @@ public partial class TransactionDetailWindow : Window
             }
             else if (tabs.SelectedIndex == 1 && lbOpen.SelectedItem is ReceiptAttachment att)
             {
-                AppSession.Repo.AssignAttachmentToTransaction(att.Id, _tx.Id, AppSession.CurrentActor);
+                await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, _tx, AppSession.CurrentActor);
                 await AppSession.Sync!.PushAfterSaveAsync();
                 HasChanges = true;
                 RefreshAttachmentsAndHistory();
@@ -337,6 +337,46 @@ public partial class TransactionDetailWindow : Window
         {
             if (!string.IsNullOrWhiteSpace(doc.DetectedInvoiceNumber)) TxtInvoiceNumber.Text = doc.DetectedInvoiceNumber;
         }
+    }
+
+    private async void BtnRemoveAttachment_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tx.Status != BookingStatus.Draft) return;
+        if (ListAttachments.SelectedItem is not ReceiptAttachment selected)
+        {
+            MessageBox.Show("Bitte zuerst einen Beleg in der Liste auswählen.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var choice = MessageBox.Show(
+            $"Was soll mit dem Beleg '{selected.DisplayTitle}' passieren?\n\n" +
+            "• JA = Zuordnung lösen & zurück in '⏳ Offene Belege' legen (empfohlen – Beleg geht nicht verloren)\n" +
+            "• NEIN = Beleg endgültig aus Archiv & Datenbank löschen (nur bei Fehldatei)\n" +
+            "• ABBRECHEN = Nichts ändern",
+            "Beleg von Buchung entfernen",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        if (choice == MessageBoxResult.Cancel) return;
+
+        if (choice == MessageBoxResult.Yes)
+        {
+            AppSession.Repo!.UnassignAttachmentFromTransaction(selected.Id, _tx.Id, selected.StoredFileName, AppSession.CurrentActor);
+        }
+        else
+        {
+            try
+            {
+                if (AppSession.Storage != null && !string.IsNullOrWhiteSpace(selected.RelativeFilePath))
+                    await AppSession.Storage.DeleteFileAsync(selected.RelativeFilePath);
+            }
+            catch { }
+            AppSession.Repo!.DeleteAttachmentPermanently(selected.Id, _tx.Id, selected.StoredFileName, AppSession.CurrentActor);
+        }
+
+        if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+        HasChanges = true;
+        RefreshAttachmentsAndHistory();
     }
 
     private async void BtnReplaceAttachment_Click(object sender, RoutedEventArgs e)

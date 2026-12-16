@@ -81,5 +81,22 @@ public class TransactionEntry
         }
     }
 
+    // Beleg-Symbol für die Status-Spalte (Dokument vorhanden, Eigenbeleg oder kein Beleg)
+    public string ReceiptStatusIcon =>
+        HasActiveAttachment ? "📄" : (IsEigenbeleg ? "📝" : "—");
+
+    // Kombinierter Tooltip für die Status-Spalte (Dokument | Abgelegt)
+    public string StatusTooltip
+    {
+        get
+        {
+            string docPart = HasActiveAttachment
+                ? "Dokument: Beleg angehängt"
+                : (IsEigenbeleg ? "Dokument: Eigenbeleg hinterlegt" : "Dokument: Kein Beleg vorhanden");
+            return $"{docPart}\nStatus: {FiledTooltip}";
+        }
+    }
+
+
 
 }

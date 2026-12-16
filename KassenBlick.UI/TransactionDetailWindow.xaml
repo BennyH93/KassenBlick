@@ -143,6 +143,9 @@
                                 Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold"
                                 ToolTip="Beleg aus der überwachten Ablage oder aus vorerfassten offenen Belegen zuordnen" Click="BtnAttachFromInbox_Click"/>
                         <Button x:Name="BtnAttach" Content="+ Datei wählen" Height="26" Padding="10,0" Margin="0,0,6,0" Click="BtnAttach_Click"/>
+                        <Button x:Name="BtnRemoveAttachment" Content="Entfernen" Height="26" Padding="10,0" Margin="0,0,6,0"
+                                Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C" FontWeight="SemiBold"
+                                ToolTip="Beleg wieder entfernen (nur bei nicht festgeschriebenen Buchungen möglich)" Click="BtnRemoveAttachment_Click"/>
                         <Button x:Name="BtnReplaceAttachment" Content="Ersetzen" Height="26" Padding="10,0" Click="BtnReplaceAttachment_Click"/>
                     </StackPanel>
 

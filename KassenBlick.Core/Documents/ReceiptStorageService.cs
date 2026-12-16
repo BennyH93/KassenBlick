@@ -154,4 +154,45 @@ public class ReceiptStorageService
         _repo.AddAttachment(attachment, actor);
         return attachment;
     }
+    public async Task AssignAndRelocateIfNeededAsync(ReceiptAttachment att, TransactionEntry targetTx, string actor)
+    {
+        string currentRel = (att.RelativeFilePath ?? "").Replace('\\', '/').Trim('/');
+        string? newRel = null;
+
+        if (!string.IsNullOrWhiteSpace(currentRel))
+        {
+            // Prüfen, ob sich die Richtung (Ausgabe <-> Einnahme) geändert hat
+            string expRoot = (_config.ExpensePathTemplate ?? "ausgang/{Jahr}").Split('{')[0].Trim('/');
+            string incRoot = (_config.IncomePathTemplate ?? "eingang/{Jahr}").Split('{')[0].Trim('/');
+
+            bool isCurrentlyInExpense = !string.IsNullOrEmpty(expRoot) && currentRel.StartsWith(expRoot + "/", StringComparison.OrdinalIgnoreCase);
+            bool isCurrentlyInIncome = !string.IsNullOrEmpty(incRoot) && currentRel.StartsWith(incRoot + "/", StringComparison.OrdinalIgnoreCase);
+
+            if ((targetTx.Amount >= 0 && isCurrentlyInExpense) || (targetTx.Amount < 0 && isCurrentlyInIncome))
+            {
+                string targetTpl = targetTx.Amount < 0 ? _config.ExpensePathTemplate : _config.IncomePathTemplate;
+                string targetDir = (string.IsNullOrWhiteSpace(targetTpl) ? (targetTx.Amount < 0 ? "ausgang/{Jahr}" : "eingang/{Jahr}") : targetTpl)
+                    .Replace("{Jahr}", targetTx.BookingDate.ToString("yyyy"))
+                    .Replace("{Monat}", targetTx.BookingDate.ToString("MM"))
+                    .Replace("{Bereich}", string.IsNullOrWhiteSpace(targetTx.Department) ? "Allgemein" : targetTx.Department)
+                    .Trim('/');
+
+                string candidatePath = string.IsNullOrEmpty(targetDir)
+                    ? Path.GetFileName(currentRel)
+                    : $"{targetDir}/{Path.GetFileName(currentRel)}";
+
+                if (!string.Equals(currentRel, candidatePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    byte[] bytes = await _storage.ReadFileBytesAsync(currentRel);
+                    await _storage.WriteFileBytesAsync(candidatePath, bytes);
+                    await _storage.DeleteFileAsync(currentRel);
+                    att.RelativeFilePath = candidatePath;
+                    newRel = candidatePath;
+                }
+            }
+        }
+
+        _repo.AssignAttachmentToTransaction(att.Id, targetTx.Id, actor, newRel);
+    }
+
 }

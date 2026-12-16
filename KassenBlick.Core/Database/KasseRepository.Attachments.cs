@@ -40,20 +40,58 @@ public partial class KasseRepository
         tx.Commit();
     }
 
-    public void AssignAttachmentToTransaction(string attachmentId, string transactionId, string actor)
+    public void AssignAttachmentToTransaction(string attachmentId, string transactionId, string actor, string? updatedRelativePath = null)
     {
         using var conn = _db.CreateOpenConnection();
         using var tx = conn.BeginTransaction();
 
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "UPDATE ReceiptAttachments SET TransactionId = $TxId WHERE Id = $Id;";
+        cmd.CommandText = updatedRelativePath != null
+            ? "UPDATE ReceiptAttachments SET TransactionId = $TxId, RelativeFilePath = $Path WHERE Id = $Id;"
+            : "UPDATE ReceiptAttachments SET TransactionId = $TxId WHERE Id = $Id;";
         cmd.Parameters.AddWithValue("$TxId", transactionId);
+        cmd.Parameters.AddWithValue("$Id", attachmentId);
+        if (updatedRelativePath != null)
+            cmd.Parameters.AddWithValue("$Path", updatedRelativePath);
+        cmd.ExecuteNonQuery();
+
+        RebuildSearchIndexForTransaction(conn, tx, transactionId);
+        AppendAuditEntry(conn, tx, actor, "ATTACHMENT_ASSIGNED", "ReceiptAttachment", attachmentId, new { AttachmentId = attachmentId, TransactionId = transactionId, MovedTo = updatedRelativePath });
+        tx.Commit();
+    }
+
+    public void UnassignAttachmentFromTransaction(string attachmentId, string transactionId, string fileName, string actor)
+    {
+        using var conn = _db.CreateOpenConnection();
+        using var tx = conn.BeginTransaction();
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE ReceiptAttachments SET TransactionId = NULL WHERE Id = $Id;";
         cmd.Parameters.AddWithValue("$Id", attachmentId);
         cmd.ExecuteNonQuery();
 
         RebuildSearchIndexForTransaction(conn, tx, transactionId);
-        AppendAuditEntry(conn, tx, actor, "ATTACHMENT_ASSIGNED", "ReceiptAttachment", attachmentId, new { AttachmentId = attachmentId, TransactionId = transactionId });
+        AppendAuditEntry(conn, tx, actor, "ATTACHMENT_UNASSIGNED_TO_OPEN", "ReceiptAttachment", attachmentId, $"Beleg '{fileName}' von Buchung gelöst -> Offene Belege");
+        tx.Commit();
+    }
+
+    public void DeleteAttachmentPermanently(string attachmentId, string? transactionId, string fileName, string actor)
+    {
+        using var conn = _db.CreateOpenConnection();
+        using var tx = conn.BeginTransaction();
+
+        using var del = conn.CreateCommand();
+        del.Transaction = tx;
+        del.CommandText = "DELETE FROM ReceiptAttachments WHERE Id = $Id;";
+        del.Parameters.AddWithValue("$Id", attachmentId);
+        del.ExecuteNonQuery();
+
+        if (!string.IsNullOrWhiteSpace(transactionId))
+            RebuildSearchIndexForTransaction(conn, tx, transactionId);
+
+        AppendAuditEntry(conn, tx, actor, "ATTACHMENT_DELETED", "ReceiptAttachment", attachmentId, $"Beleg '{fileName}' endgültig gelöscht");
         tx.Commit();
     }
 

@@ -164,6 +164,36 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _suppressYearFilterEvents;
+
+    private void RefreshYearDropdown(int? preferYear = null)
+    {
+        if (AppSession.Repo == null || CmbYears == null) return;
+        _suppressYearFilterEvents = true;
+
+        int currentSelection = preferYear ?? (CmbYears.SelectedItem is int y ? y : DateTime.Today.Year);
+        var years = AppSession.Repo.SearchTransactions(null)
+            .Select(t => t.BookingDate.Year)
+            .Append(DateTime.Today.Year)
+            .Distinct()
+            .OrderByDescending(y => y)
+            .ToList();
+
+        CmbYears.ItemsSource = years;
+        CmbYears.SelectedItem = years.Contains(currentSelection) ? currentSelection : years[0];
+        _suppressYearFilterEvents = false;
+    }
+
+    private void CmbYears_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressYearFilterEvents) ReloadTransactions();
+    }
+
+    private void ChkTransitionPeriod_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressYearFilterEvents) ReloadTransactions();
+    }
+
     private void CmbAccounts_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         _selectedAccount = CmbAccounts.SelectedItem as BankAccount;
@@ -173,12 +203,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        // + Buchung nur anzeigen, wenn es ein manuelles Konto / Handkasse ohne Online-Abruf ist
         BtnNewManualBooking.Visibility = !_selectedAccount.IsAutomaticSync
             ? Visibility.Visible
             : Visibility.Collapsed;
 
         TxtAccountBalance.Text = $"Saldo: {_selectedAccount.CurrentBalance:N2} EUR";
+        RefreshYearDropdown();
         ReloadTransactions();
     }
 
@@ -187,9 +217,20 @@ public partial class MainWindow : Window
         if (_selectedAccount == null) return;
         string? query = string.IsNullOrWhiteSpace(TxtSearch.Text) ? null : TxtSearch.Text;
         var list = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, query);
+
+        if (CmbYears.SelectedItem is int selectedYear)
+        {
+            bool includeTransition = ChkTransitionPeriod.IsChecked == true;
+            DateTime fromDate = includeTransition ? new DateTime(selectedYear - 1, 12, 1) : new DateTime(selectedYear, 1, 1);
+            DateTime toDate = includeTransition ? new DateTime(selectedYear + 1, 1, 31) : new DateTime(selectedYear, 12, 31);
+            list = list.Where(t => t.BookingDate.Date >= fromDate && t.BookingDate.Date <= toDate).ToList();
+        }
+
         GridTransactions.ItemsSource = list;
-        TxtStatusBar.Text = $"{list.Count} Buchung(en) geladen.";
+        string rangeInfo = ChkTransitionPeriod.IsChecked == true ? " (inkl. Dez/Jan-Übergangszeit)" : "";
+        TxtStatusBar.Text = $"{list.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo} geladen.";
     }
+
     private void CommandFind_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
     {
         TxtSearch.Focus();
@@ -361,65 +402,86 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (files.Count == 1)
+            var items = files.Select(f => new { RelativePath = f, FileName = Path.GetFileName(f) }).ToList();
+            var picker = new Window
             {
-                await ProcessSingleInboxFileAsync(files[0]);
-            }
-            else
+                Title = $"Neue Belege in Ablage ({files.Count})",
+                Width = 650,
+                Height = 420,
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"))
+            };
+
+            var root = new Grid { Margin = new Thickness(16) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var lbl = new TextBlock { Text = "Wähle einen Beleg aus der Ablage aus (oder arbeite alle nacheinander ab):", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+            Grid.SetRow(lbl, 0);
+            root.Children.Add(lbl);
+
+            var lb = new ListBox { ItemsSource = items, DisplayMemberPath = "FileName", SelectedIndex = 0 };
+            Grid.SetRow(lb, 1);
+            root.Children.Add(lb);
+
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var btnDeleteInbox = new Button
             {
-                var items = files.Select(f => new { RelativePath = f, FileName = Path.GetFileName(f) }).ToList();
-                var picker = new Window
+                Content = "🗑️ Löschen",
+                Height = 34,
+                Padding = new Thickness(12, 0, 12, 0),
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FEE2E2")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B91C1C")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FCA5A5"))
+            };
+            var btnAll = new Button { Content = "Alle der Reihe nach", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
+            var btnOne = new Button { Content = "Ausgewählten Beleg erfassen", Height = 34, Padding = new Thickness(14, 0, 14, 0), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")), Foreground = Brushes.White, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0), IsDefault = true };
+
+            btnDeleteInbox.Click += async (_, _) =>
+            {
+                if (lb.SelectedIndex < 0 || lb.SelectedIndex >= files.Count) return;
+                string targetRel = files[lb.SelectedIndex];
+                if (MessageBox.Show($"Datei '{Path.GetFileName(targetRel)}' wirklich endgültig aus der Beleg-Ablage löschen?",
+                    "Aus Ablage löschen?", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+
+                await AppSession.Storage!.DeleteFileAsync(targetRel);
+                files.RemoveAt(lb.SelectedIndex);
+                lb.ItemsSource = files.Select(f => new { RelativePath = f, FileName = Path.GetFileName(f) }).ToList();
+                if (files.Count > 0) lb.SelectedIndex = 0;
+                picker.Title = $"Neue Belege in Ablage ({files.Count})";
+                await RefreshReceiptCountersAsync();
+                if (files.Count == 0) picker.Close();
+            };
+
+            bool processAll = false;
+            btnAll.Click += (_, _) => { processAll = true; picker.DialogResult = true; };
+            btnOne.Click += (_, _) => { if (lb.SelectedItem != null) picker.DialogResult = true; };
+            lb.MouseDoubleClick += (_, _) => { if (lb.SelectedItem != null) picker.DialogResult = true; };
+
+            bar.Children.Add(btnDeleteInbox);
+            bar.Children.Add(btnAll);
+            bar.Children.Add(btnOne);
+            Grid.SetRow(bar, 2);
+            root.Children.Add(bar);
+
+            picker.Content = root;
+            if (picker.ShowDialog() == true)
+            {
+                if (processAll)
                 {
-                    Title = $"Neue Belege in Ablage ({files.Count})",
-                    Width = 620,
-                    Height = 420,
-                    Owner = this,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"))
-                };
-
-                var root = new Grid { Margin = new Thickness(16) };
-                root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-                var lbl = new TextBlock { Text = "Wähle einen Beleg aus der Ablage aus (oder arbeite alle nacheinander ab):", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
-                Grid.SetRow(lbl, 0);
-                root.Children.Add(lbl);
-
-                var lb = new ListBox { ItemsSource = items, DisplayMemberPath = "FileName", SelectedIndex = 0 };
-                Grid.SetRow(lb, 1);
-                root.Children.Add(lb);
-
-                var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-                var btnAll = new Button { Content = "Alle der Reihe nach", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
-                var btnOne = new Button { Content = "Ausgewählten Beleg erfassen", Height = 34, Padding = new Thickness(14, 0, 14, 0), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")), Foreground = Brushes.White, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0), IsDefault = true };
-
-                bool processAll = false;
-                btnAll.Click += (_, _) => { processAll = true; picker.DialogResult = true; };
-                btnOne.Click += (_, _) => { if (lb.SelectedItem != null) picker.DialogResult = true; };
-                lb.MouseDoubleClick += (_, _) => { if (lb.SelectedItem != null) picker.DialogResult = true; };
-
-                bar.Children.Add(btnAll);
-                bar.Children.Add(btnOne);
-                Grid.SetRow(bar, 2);
-                root.Children.Add(bar);
-
-                picker.Content = root;
-                if (picker.ShowDialog() == true)
+                    foreach (string relPath in files)
+                    {
+                        bool cont = await ProcessSingleInboxFileAsync(relPath);
+                        if (!cont) break;
+                    }
+                }
+                else if (lb.SelectedIndex >= 0 && lb.SelectedIndex < files.Count)
                 {
-                    if (processAll)
-                    {
-                        foreach (string relPath in files)
-                        {
-                            bool cont = await ProcessSingleInboxFileAsync(relPath);
-                            if (!cont) break;
-                        }
-                    }
-                    else if (lb.SelectedIndex >= 0)
-                    {
-                        await ProcessSingleInboxFileAsync(files[lb.SelectedIndex]);
-                    }
+                    await ProcessSingleInboxFileAsync(files[lb.SelectedIndex]);
                 }
             }
 
@@ -462,7 +524,7 @@ public partial class MainWindow : Window
         var win = new Window
         {
             Title = $"Offene / vorerfasste Belege ({openList.Count})",
-            Width = 760,
+            Width = 780,
             Height = 460,
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -518,6 +580,16 @@ public partial class MainWindow : Window
         };
 
         var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var btnDeleteOpen = new Button
+        {
+            Content = "🗑️ Endgültig löschen",
+            Height = 34,
+            Padding = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(0, 0, 8, 0),
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FEE2E2")),
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B91C1C")),
+            BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FCA5A5"))
+        };
         var btnOpenPdf = new Button { Content = "Beleg öffnen", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
         var btnAssign = new Button
         {
@@ -528,6 +600,27 @@ public partial class MainWindow : Window
             Foreground = Brushes.White,
             FontWeight = FontWeights.Bold,
             BorderThickness = new Thickness(0)
+        };
+
+        btnDeleteOpen.Click += async (_, _) =>
+        {
+            if (lb.SelectedItem is not ReceiptAttachment att)
+            {
+                MessageBox.Show("Bitte zuerst einen offenen Beleg in der Liste auswählen.", "Hinweis");
+                return;
+            }
+            if (MessageBox.Show($"Offenen Beleg '{att.DisplayTitle}' wirklich endgültig aus Archiv und Datenbank löschen?",
+                "Endgültig löschen?", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            try { if (AppSession.Storage != null) await AppSession.Storage.DeleteFileAsync(att.RelativeFilePath); } catch { }
+            AppSession.Repo!.DeleteAttachmentPermanently(att.Id, null, att.StoredFileName, AppSession.CurrentActor);
+            if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+
+            var refreshed = AppSession.Repo!.GetUnassignedAttachments();
+            lb.ItemsSource = refreshed;
+            win.Title = $"Offene / vorerfasste Belege ({refreshed.Count})";
+            await RefreshReceiptCountersAsync();
         };
 
         btnOpenPdf.Click += async (_, _) =>
@@ -555,12 +648,13 @@ public partial class MainWindow : Window
                 "Zuordnung bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
-            AppSession.Repo!.AssignAttachmentToTransaction(att.Id, _selectedTransaction.Id, AppSession.CurrentActor);
+            await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, _selectedTransaction, AppSession.CurrentActor);
             await AppSession.Sync!.PushAfterSaveAsync();
             win.DialogResult = true;
             win.Close();
         };
 
+        btnPanel.Children.Add(btnDeleteOpen);
         btnPanel.Children.Add(btnOpenPdf);
         btnPanel.Children.Add(btnAssign);
         Grid.SetRow(btnPanel, 2);
@@ -573,10 +667,34 @@ public partial class MainWindow : Window
             await RefreshReceiptCountersAsync();
         }
     }
+
     private bool _isAutoSavingOnExit;
 
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        // Lokales Rolling-Backup der Datenbank erstellen (behält die letzten 5 Stände)
+        try
+        {
+            string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KassenBlick");
+            string? dbFile = Directory.Exists(appDataDir)
+                ? Directory.GetFiles(appDataDir, "*.db").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
+                : null;
+
+            if (!string.IsNullOrEmpty(dbFile) && File.Exists(dbFile))
+            {
+                string backupDir = Path.Combine(appDataDir, "Backups");
+                Directory.CreateDirectory(backupDir);
+                string todayPrefix = $"KassenBlick_Backup_{DateTime.Now:yyyy-MM-dd_HH-mm}";
+                if (!Directory.GetFiles(backupDir, todayPrefix + "*").Any())
+                {
+                    File.Copy(dbFile, Path.Combine(backupDir, $"{todayPrefix}.db"), overwrite: true);
+                    foreach (var old in new DirectoryInfo(backupDir).GetFiles("KassenBlick_Backup_*.db").OrderByDescending(f => f.CreationTimeUtc).Skip(5))
+                        old.Delete();
+                }
+            }
+        }
+        catch { }
+
         string targetFolder = AppSession.Config.HtmlReportRelativeFolder?.Trim().Trim('/') ?? "";
         if (_isAutoSavingOnExit || string.IsNullOrWhiteSpace(targetFolder) || AppSession.Repo == null || AppSession.Storage == null)
         {
