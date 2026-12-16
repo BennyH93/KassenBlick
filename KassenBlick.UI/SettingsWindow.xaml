@@ -107,6 +107,21 @@
                             <Button Grid.Column="1" Content="📁 Basis wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="INCOME" Click="BtnPickFolder_Click"/>
                         </Grid>
 
+                        <!-- 5. Zielordner für interaktiven HTML-Kassenbericht (leer lassen = deaktiviert) -->
+                        <TextBlock Text="Zielordner für interaktiven HTML-Kassenbericht (optional – leer lassen = deaktiviert):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <Grid Margin="0,2,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtHtmlReportFolder" Height="30" Padding="6,4" TextChanged="TxtHtmlReportFolder_TextChanged"
+                                     ToolTip="Leer lassen = kein automatischer HTML-Export beim Beenden; Ordner wählen = aktualisiert Kassenbericht beim Schließen"/>
+                            <TextBlock x:Name="LblHtmlReportDisabledHint" Text="Deaktiviert (leer) – rechts Ordner wählen zum Aktivieren"
+                                       Foreground="#94A3B8" FontStyle="Italic" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False"/>
+                            <Button Grid.Column="1" Content="📁 Wählen..." Height="30" Padding="10,0" Margin="6,0,0,0" Tag="HTMLREPORT" Click="BtnPickFolder_Click"/>
+                        </Grid>
+
+
 
                         <!-- Dateinamen-Vorlage & Live-Vorschau -->
                         <TextBlock Text="Dateinamen-Vorlage für Belege:" FontWeight="SemiBold" Foreground="#334155"/>

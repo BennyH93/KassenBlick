@@ -49,7 +49,9 @@ public partial class SettingsWindow : Window
 
         TxtDbFolder.Text = cfg.DbRelativeFolder;
         TxtInboxFolder.Text = cfg.InboxRelativeFolder;
+        TxtHtmlReportFolder.Text = cfg.HtmlReportRelativeFolder;
         UpdateInboxVisualState();
+        UpdateHtmlReportVisualState();
         TxtExpenseTemplate.Text = cfg.ExpensePathTemplate;
         TxtIncomeTemplate.Text = cfg.IncomePathTemplate;
         TxtFileNameTemplate.Text = cfg.ReceiptFileNameTemplate;
@@ -81,6 +83,17 @@ public partial class SettingsWindow : Window
         GridAccounts.ItemsSource = _accounts;
 
         UpdatePathPreview(null, null);
+    }
+
+        private void TxtHtmlReportFolder_TextChanged(object sender, TextChangedEventArgs e) => UpdateHtmlReportVisualState();
+
+    private void UpdateHtmlReportVisualState()
+    {
+        if (TxtHtmlReportFolder == null || LblHtmlReportDisabledHint == null) return;
+        bool isEmpty = string.IsNullOrWhiteSpace(TxtHtmlReportFolder.Text);
+        TxtHtmlReportFolder.Background = new System.Windows.Media.SolidColorBrush(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(isEmpty ? "#F1F5F9" : "#FFFFFF"));
+        LblHtmlReportDisabledHint.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void TxtInboxFolder_TextChanged(object sender, TextChangedEventArgs e) => UpdateInboxVisualState();
@@ -148,6 +161,10 @@ public partial class SettingsWindow : Window
                         break;
                     case "EXPENSE": TxtExpenseTemplate.Text = string.IsNullOrEmpty(picked) ? "{Jahr}" : $"{picked}/{{Jahr}}"; break;
                     case "INCOME": TxtIncomeTemplate.Text = string.IsNullOrEmpty(picked) ? "{Jahr}" : $"{picked}/{{Jahr}}"; break;
+                    case "HTMLREPORT": 
+                        TxtHtmlReportFolder.Text = picked; 
+                        UpdateHtmlReportVisualState(); 
+                        break;
                 }
             }
         }
@@ -319,6 +336,7 @@ public partial class SettingsWindow : Window
     {
         string expTpl = TxtExpenseTemplate.Text.Trim().Trim('/');
         string incTpl = TxtIncomeTemplate.Text.Trim().Trim('/');
+        string htmlReportTpl = TxtHtmlReportFolder.Text.Trim().Trim('/');
         if (string.Equals(expTpl, "ausgang/{Jahr}", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(incTpl, "eingang/{Jahr}", StringComparison.OrdinalIgnoreCase))
         {
@@ -339,6 +357,7 @@ public partial class SettingsWindow : Window
         cfg.InboxRelativeFolder = TxtInboxFolder.Text.Trim().Trim('/');
         cfg.ExpensePathTemplate = expTpl;
         cfg.IncomePathTemplate = incTpl;
+        cfg.HtmlReportRelativeFolder = htmlReportTpl;
         cfg.ReceiptFileNameTemplate = TxtFileNameTemplate.Text.Trim();
         cfg.DocumentTypes = TxtDocumentTypes.Text
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

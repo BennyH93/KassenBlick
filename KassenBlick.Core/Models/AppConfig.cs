@@ -39,6 +39,9 @@ public class AppConfig
     // Speicher-Adapter (Kein OneDrive-Sync-Zwang!)
     public StorageMode StorageMode { get; set; } = StorageMode.LocalFolder;
     public string LocalBasePath { get; set; } = "";
+    public string HtmlReportRelativeFolder { get; set; } = ""; // leer = Hauptordner der Vereinsablage
+    public long LastHtmlReportAuditSeq { get; set; } = -1;
+
 
     // Optionale Microsoft 365 / SharePoint HTTPS-Einstellungen
     public string Ms365ClientId { get; set; } = "";

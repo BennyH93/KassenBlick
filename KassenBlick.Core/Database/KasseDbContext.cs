@@ -96,44 +96,6 @@ public class KasseDbContext : IDisposable
                 FOREIGN KEY(BankAccountId) REFERENCES BankAccounts(Id)
             );
 
-                        CREATE TABLE IF NOT EXISTS ReceiptAttachments (
-                Id TEXT PRIMARY KEY,
-                TransactionId TEXT NULL,
-                RelativeFilePath TEXT NOT NULL,
-                OriginalFileName TEXT NOT NULL,
-                DocumentType TEXT NOT NULL DEFAULT 'Rechnung',
-                FileSha256Hash TEXT NOT NULL,
-                FileSizeBytes INTEGER NOT NULL,
-                ExtractedFullText TEXT NOT NULL DEFAULT '',
-                Status INTEGER NOT NULL DEFAULT 0,
-                ReplacedByAttachmentId TEXT NOT NULL DEFAULT '',
-                ReplacementReason TEXT NOT NULL DEFAULT '',
-                UploadedAt TEXT NOT NULL,
-                UploadedBy TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS AuditLog (
-                SequenceNumber INTEGER PRIMARY KEY AUTOINCREMENT,
-                TimestampUtc TEXT NOT NULL,
-                Actor TEXT NOT NULL,
-                Action TEXT NOT NULL,
-                EntityType TEXT NOT NULL,
-                EntityId TEXT NOT NULL,
-                DetailsJson TEXT NOT NULL DEFAULT '',
-                PayloadJson TEXT NOT NULL DEFAULT '',
-                PreviousHash TEXT NOT NULL,
-                EntryHash TEXT NOT NULL
-            );
-
-            CREATE VIRTUAL TABLE IF NOT EXISTS SearchIndex USING fts5(
-                TransactionId UNINDEXED,
-                PartnerName,
-                Purpose,
-                CategoryName,
-                ApprovedBy,
-                InternalNotes,
-                ReceiptText
-            );
             CREATE TABLE IF NOT EXISTS ReceiptAttachments (
                 Id TEXT PRIMARY KEY,
                 TransactionId TEXT NULL,
@@ -161,56 +123,6 @@ public class KasseDbContext : IDisposable
                 PayloadJson TEXT NOT NULL DEFAULT '',
                 PreviousHash TEXT NOT NULL,
                 EntryHash TEXT NOT NULL
-            );
-
-            CREATE VIRTUAL TABLE IF NOT EXISTS SearchIndex USING fts5(
-                TransactionId UNINDEXED,
-                PartnerName,
-                Purpose,
-                CategoryName,
-                ApprovedBy,
-                InternalNotes,
-                ReceiptText
-            );
-
-            CREATE TABLE IF NOT EXISTS ReceiptAttachments (
-                Id TEXT PRIMARY KEY,
-                TransactionId TEXT NOT NULL,
-                RelativeFilePath TEXT NOT NULL,
-                OriginalFileName TEXT NOT NULL,
-                DocumentType TEXT NOT NULL DEFAULT 'Rechnung',
-                FileSha256Hash TEXT NOT NULL,
-                FileSizeBytes INTEGER NOT NULL,
-                ExtractedFullText TEXT NOT NULL DEFAULT '',
-                Status INTEGER NOT NULL DEFAULT 0,
-                ReplacedByAttachmentId TEXT NOT NULL DEFAULT '',
-                ReplacementReason TEXT NOT NULL DEFAULT '',
-                UploadedAt TEXT NOT NULL,
-                UploadedBy TEXT NOT NULL,
-                FOREIGN KEY(TransactionId) REFERENCES Transactions(Id)
-            );
-
-            CREATE TABLE IF NOT EXISTS AuditLog (
-                SequenceNumber INTEGER PRIMARY KEY AUTOINCREMENT,
-                TimestampUtc TEXT NOT NULL,
-                Actor TEXT NOT NULL,
-                Action TEXT NOT NULL,
-                EntityType TEXT NOT NULL,
-                EntityId TEXT NOT NULL,
-                DetailsJson TEXT NOT NULL DEFAULT '',
-                PayloadJson TEXT NOT NULL DEFAULT '',
-                PreviousHash TEXT NOT NULL,
-                EntryHash TEXT NOT NULL
-            );
-
-            CREATE VIRTUAL TABLE IF NOT EXISTS SearchIndex USING fts5(
-                TransactionId UNINDEXED,
-                PartnerName,
-                Purpose,
-                CategoryName,
-                ApprovedBy,
-                InternalNotes,
-                ReceiptText
             );
 
             CREATE TABLE IF NOT EXISTS AppSettings (
@@ -219,6 +131,15 @@ public class KasseDbContext : IDisposable
                 UpdatedAtUtc TEXT NOT NULL
             );
 
+            CREATE VIRTUAL TABLE IF NOT EXISTS SearchIndex USING fts5(
+                TransactionId UNINDEXED,
+                PartnerName,
+                Purpose,
+                CategoryName,
+                ApprovedBy,
+                InternalNotes,
+                ReceiptText
+            );
 
             """);
 

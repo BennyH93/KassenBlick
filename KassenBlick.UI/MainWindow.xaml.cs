@@ -573,4 +573,70 @@ public partial class MainWindow : Window
             await RefreshReceiptCountersAsync();
         }
     }
+    private bool _isAutoSavingOnExit;
+
+    protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        string targetFolder = AppSession.Config.HtmlReportRelativeFolder?.Trim().Trim('/') ?? "";
+        if (_isAutoSavingOnExit || string.IsNullOrWhiteSpace(targetFolder) || AppSession.Repo == null || AppSession.Storage == null)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        long latestSeq = AppSession.Repo.GetAllAuditLogs().LastOrDefault()?.SequenceNumber ?? 0;
+        if (latestSeq == AppSession.Config.LastHtmlReportAuditSeq)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        e.Cancel = true;
+        _isAutoSavingOnExit = true;
+        TxtStatusBar.Text = "Aktualisiere interaktiven Kassenbericht in der Vereinsablage...";
+
+        try
+        {
+            await AppSession.RefreshStorageTokenIfNeededAsync(interactive: false);
+            int year = DateTime.Today.Year;
+            var allTx = AppSession.Repo.SearchTransactions(null);
+            var yearTx = allTx.Where(t => t.BookingDate.Year == year).ToList();
+
+            int depth = string.IsNullOrEmpty(targetFolder) ? 0 : targetFolder.Split('/').Length;
+            string upPrefix = string.Concat(Enumerable.Repeat("../", depth));
+
+            var txLinks = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
+            foreach (var tx in yearTx)
+            {
+                var active = AppSession.Repo.GetAttachmentsForTransaction(tx.Id)
+                    .Where(a => a.Status == AttachmentStatus.Active)
+                    .Select(a => upPrefix + a.RelativeFilePath.Replace('\\', '/').TrimStart('/'))
+                    .ToList();
+                if (active.Count > 0) txLinks[tx.Id] = active;
+            }
+
+            string html = KassenBlick.Core.Export.InteractiveHtmlReportBuilder.BuildReportHtml(
+                AppSession.Config.VereinName, year, AppSession.Repo.GetAllBankAccountsIncludingInactive(), yearTx, allTx, txLinks);
+
+            string relHtmlPath = string.IsNullOrEmpty(targetFolder)
+                ? $"Kassenbericht_{year}_Interaktiv.html"
+                : $"{targetFolder}/Kassenbericht_{year}_Interaktiv.html";
+
+            var bom = System.Text.Encoding.UTF8.GetPreamble();
+            var body = System.Text.Encoding.UTF8.GetBytes(html);
+            byte[] payload = new byte[bom.Length + body.Length];
+            Buffer.BlockCopy(bom, 0, payload, 0, bom.Length);
+            Buffer.BlockCopy(body, 0, payload, bom.Length, body.Length);
+
+            await AppSession.Storage.WriteFileBytesAsync(relHtmlPath, payload);
+            AppSession.Config.LastHtmlReportAuditSeq = latestSeq;
+            AppSession.SaveConfig(AppSession.Config);
+        }
+        catch { /* Offline beim Schließen darf das Beenden nie blockieren */ }
+        finally
+        {
+            Close();
+        }
+    }
+
 }

@@ -211,6 +211,7 @@ public partial class KasseRepository
             cfg.InboxRelativeFolder,
             cfg.ExpensePathTemplate,
             cfg.IncomePathTemplate,
+            cfg.HtmlReportRelativeFolder,
             cfg.ReceiptFileNameTemplate,
             cfg.DocumentTypes,
             cfg.Departments,
@@ -222,10 +223,10 @@ public partial class KasseRepository
         using var conn = _db.CreateOpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-         INSERT INTO AppSettings (Key, JsonValue, UpdatedAtUtc)
-         VALUES ('OrgSettings', @json, @now)
-         ON CONFLICT(Key) DO UPDATE SET JsonValue = excluded.JsonValue, UpdatedAtUtc = excluded.UpdatedAtUtc;
-         """;
+            INSERT INTO AppSettings (Key, JsonValue, UpdatedAtUtc)
+            VALUES ('OrgSettings', @json, @now)
+            ON CONFLICT(Key) DO UPDATE SET JsonValue = excluded.JsonValue, UpdatedAtUtc = excluded.UpdatedAtUtc;
+            """;
         cmd.Parameters.AddWithValue("@json", json);
         cmd.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o"));
         cmd.ExecuteNonQuery();
@@ -247,6 +248,7 @@ public partial class KasseRepository
         cfg.OwnOrganizationAliases = loaded.OwnOrganizationAliases ?? "";
         cfg.DbRelativeFolder = loaded.DbRelativeFolder ?? "";
         cfg.InboxRelativeFolder = loaded.InboxRelativeFolder ?? "";
+        cfg.HtmlReportRelativeFolder = loaded.HtmlReportRelativeFolder ?? "";
         if (!string.IsNullOrWhiteSpace(loaded.ExpensePathTemplate)) cfg.ExpensePathTemplate = loaded.ExpensePathTemplate;
         if (!string.IsNullOrWhiteSpace(loaded.IncomePathTemplate)) cfg.IncomePathTemplate = loaded.IncomePathTemplate;
         if (!string.IsNullOrWhiteSpace(loaded.ReceiptFileNameTemplate)) cfg.ReceiptFileNameTemplate = loaded.ReceiptFileNameTemplate;
