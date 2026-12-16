@@ -53,6 +53,7 @@ public class AuditExportService
         int exportedReplacedFiles = 0;
         var missingFilesLog = new List<string>();
         var usedZipPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var txZipLinks = new Dictionary<string, List<string>>();
 
         foreach (var tx in transactions)
         {
@@ -106,6 +107,12 @@ public class AuditExportService
                         await entryStream.WriteAsync(bytes);
 
                         if (att.Status == AttachmentStatus.Active) exportedActiveFiles++;
+                        if (att.Status == AttachmentStatus.Active)
+                        {
+                            exportedActiveFiles++;
+                            if (!txZipLinks.ContainsKey(tx.Id)) txZipLinks[tx.Id] = new List<string>();
+                            txZipLinks[tx.Id].Add(zipEntryPath);
+                        }
                         else exportedReplacedFiles++;
                     }
                     else
@@ -182,6 +189,14 @@ public class AuditExportService
             string cleanDetails = FormatCleanDetails(log.DetailsJson);
             report.AppendLine($"#{log.SequenceNumber:D4} | {localTime} | {log.Actor,-18} | {actionLabel,-26} | {cleanDetails}");
         }
+        string htmlReport = InteractiveHtmlReportBuilder.BuildReportHtml(
+            vereinName,
+            year,
+            _repo.GetAllBankAccountsIncludingInactive(),
+            transactions,
+            _repo.SearchTransactions(null),
+            txZipLinks);
+        await WriteTextEntryAsync(zip, $"Kassenbericht_{year}_Interaktiv.html", htmlReport);
 
         await WriteTextEntryAsync(zip, "Pruefbericht_Uebersicht.txt", report.ToString());
     }

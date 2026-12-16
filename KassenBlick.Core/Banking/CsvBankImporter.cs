@@ -9,85 +9,182 @@ using KassenBlick.Core.Models;
 
 namespace KassenBlick.Core.Banking;
 
+public class CsvColumnMapping
+{
+    public int HeaderRowIndex { get; set; }
+    public char Delimiter { get; set; } = ';';
+    public int ColBookingDate { get; set; } = -1;
+    public int ColValueDate { get; set; } = -1;
+    public int ColPartner { get; set; } = -1;
+    public int ColIban { get; set; } = -1;
+    public int ColPurpose { get; set; } = -1;
+    public int ColAmount { get; set; } = -1;
+    public int ColDebitCreditFlag { get; set; } = -1; // Optional: "S" / "H" (Volksbank)
+}
+
+public class CsvPreviewRow
+{
+    public DateTime BookingDate { get; set; }
+    public DateTime ValueDate { get; set; }
+    public string PartnerName { get; set; } = "";
+    public string PartnerIban { get; set; } = "";
+    public string Purpose { get; set; } = "";
+    public decimal Amount { get; set; }
+    public bool IsDuplicate { get; set; }
+    public string StatusLabel => IsDuplicate ? "Übersprungen (schon vorhanden)" : "Neu (wird importiert)";
+    public string RawCsvLine { get; set; } = "";
+    public string RawCsvHeader { get; set; } = "";
+}
+
+public class CsvInspectionResult
+{
+    public string[] Lines { get; set; } = Array.Empty<string>();
+    public List<string> Headers { get; set; } = new();
+    public List<string> FirstDataRow { get; set; } = new();
+    public CsvColumnMapping SuggestedMapping { get; set; } = new();
+}
+
 public class CsvBankImporter
 {
     private readonly KasseRepository _repo;
 
-    public CsvBankImporter(KasseRepository repo)
-    {
-        _repo = repo;
-    }
+    public CsvBankImporter(KasseRepository repo) => _repo = repo;
 
-    public (int Imported, int Duplicates) ImportCsvFile(string csvFilePath, BankAccount account, string actor)
+    public CsvInspectionResult InspectCsvFile(string csvFilePath)
     {
-        // Unterstützt UTF-8 sowie klassische Windows-1252-Bank-CSVs (Umlaute!)
         string content = File.ReadAllText(csvFilePath, Encoding.UTF8);
         if (content.Contains('\uFFFD'))
             content = File.ReadAllText(csvFilePath, Encoding.Latin1);
 
         var lines = content.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-        char delimiter = lines.FirstOrDefault()?.Count(c => c == ';') >= 3 ? ';' : ',';
-
+        char delimiter = DetectDelimiter(lines);
         int headerIndex = FindHeaderRowIndex(lines, delimiter);
-        if (headerIndex < 0)
-            throw new InvalidOperationException("CSV-Kopfzeile (Datum, Betrag, Verwendungszweck) konnte nicht erkannt werden.");
+        if (headerIndex < 0) headerIndex = 0;
 
-        var headers = SplitCsvLine(lines[headerIndex], delimiter)
-            .Select(h => h.Trim().ToLowerInvariant())
-            .ToList();
+        var rawHeaders = lines.Length > headerIndex ? SplitCsvLine(lines[headerIndex], delimiter) : new List<string>();
+        var firstData = lines.Length > headerIndex + 1 ? SplitCsvLine(lines[headerIndex + 1], delimiter) : new List<string>();
+        var lowerHeaders = rawHeaders.Select(h => h.Trim().ToLowerInvariant()).ToList();
 
-        int colBooking = FindCol(headers, "buchungstag", "buchungsdatum", "datum");
-        int colValue = FindCol(headers, "valuta", "wertstellung");
-        int colAmount = FindCol(headers, "betrag", "umsatz");
-        int colPartner = FindCol(headers, "begünstigter", "auftraggeber", "name", "empfänger", "zahlungspflichtiger");
-        int colPurpose = FindCol(headers, "verwendungszweck", "buchungstext", "vorgang");
-        int colIban = FindCol(headers, "iban", "kontonummer");
-
-        if (colBooking < 0 || colAmount < 0)
-            throw new InvalidOperationException("Pflichtspalten 'Buchungstag' oder 'Betrag' fehlen in der CSV-Datei.");
-
-        string cleanAccountIban = account.Iban.Replace(" ", "").ToUpperInvariant();
-        int imported = 0;
-        int duplicates = 0;
-
-        for (int i = headerIndex + 1; i < lines.Length; i++)
+        var mapping = new CsvColumnMapping
         {
-            var cols = SplitCsvLine(lines[i], delimiter);
-            if (cols.Count <= Math.Max(colBooking, colAmount)) continue;
+            HeaderRowIndex = headerIndex,
+            Delimiter = delimiter,
+            ColBookingDate = FindCol(lowerHeaders, "buchungstag", "buchungsdatum", "datum"),
+            ColValueDate = FindCol(lowerHeaders, "valuta", "wertstellung"),
+            ColPartner = FindCol(lowerHeaders, "begünstigter", "zahlungspflichtiger", "auftraggeber", "empfänger", "name"),
+            ColIban = FindCol(lowerHeaders, "iban", "kontonummer"),
+            ColPurpose = FindCol(lowerHeaders, "verwendungszweck", "buchungstext", "vorgang"),
+            ColAmount = FindCol(lowerHeaders, "betrag", "umsatz"),
+            ColDebitCreditFlag = FindCol(lowerHeaders, "soll/haben", "sh", "kennzeichen", "typ")
+        };
 
-            if (!DateTime.TryParseExact(cols[colBooking].Trim(), new[] { "dd.MM.yyyy", "dd.MM.yy", "yyyy-MM-dd" },
+        return new CsvInspectionResult
+        {
+            Lines = lines,
+            Headers = rawHeaders,
+            FirstDataRow = firstData,
+            SuggestedMapping = mapping
+        };
+    }
+
+    public List<CsvPreviewRow> BuildPreviewRows(CsvInspectionResult inspection, CsvColumnMapping map, BankAccount account)
+    {
+        var existingTx = _repo.SearchTransactions(account.Id);
+        string cleanAccountIban = account.Iban.Replace(" ", "").ToUpperInvariant();
+        var result = new List<CsvPreviewRow>();
+
+        if (map.ColBookingDate < 0 || map.ColAmount < 0)
+            return result;
+
+        for (int i = map.HeaderRowIndex + 1; i < inspection.Lines.Length; i++)
+        {
+            var cols = SplitCsvLine(inspection.Lines[i], map.Delimiter);
+            if (cols.Count <= Math.Max(map.ColBookingDate, map.ColAmount)) continue;
+
+            if (!DateTime.TryParseExact(cols[map.ColBookingDate].Trim(), new[] { "dd.MM.yyyy", "dd.MM.yy", "yyyy-MM-dd" },
                 CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out DateTime bookingDate))
                 continue;
 
             DateTime valueDate = bookingDate;
-            if (colValue >= 0 && colValue < cols.Count)
-                DateTime.TryParseExact(cols[colValue].Trim(), new[] { "dd.MM.yyyy", "dd.MM.yy", "yyyy-MM-dd" },
+            if (map.ColValueDate >= 0 && map.ColValueDate < cols.Count)
+                DateTime.TryParseExact(cols[map.ColValueDate].Trim(), new[] { "dd.MM.yyyy", "dd.MM.yy", "yyyy-MM-dd" },
                     CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out valueDate);
 
-            if (!TryParseGermanDecimal(cols[colAmount], out decimal amount))
+            if (!TryParseGermanDecimal(cols[map.ColAmount], out decimal amount))
                 continue;
 
-            string partner = colPartner >= 0 && colPartner < cols.Count ? cols[colPartner].Trim() : "";
-            string purpose = colPurpose >= 0 && colPurpose < cols.Count ? cols[colPurpose].Trim() : "";
-            string partnerIban = colIban >= 0 && colIban < cols.Count ? cols[colIban].Replace(" ", "").ToUpperInvariant() : "";
+            // Optional: Volksbank Soll/Haben-Spalte ("S" = Ausgabe, "H" = Einnahme) anwenden
+            if (map.ColDebitCreditFlag >= 0 && map.ColDebitCreditFlag < cols.Count)
+            {
+                string flag = cols[map.ColDebitCreditFlag].Trim().ToUpperInvariant();
+                if (flag is "S" or "SOLL" or "D" or "DEBIT") amount = -Math.Abs(amount);
+                else if (flag is "H" or "HABEN" or "C" or "CREDIT") amount = Math.Abs(amount);
+            }
+
+            string partner = map.ColPartner >= 0 && map.ColPartner < cols.Count ? cols[map.ColPartner].Trim() : "";
+            string purpose = map.ColPurpose >= 0 && map.ColPurpose < cols.Count ? cols[map.ColPurpose].Trim() : "";
+            string partnerIban = map.ColIban >= 0 && map.ColIban < cols.Count ? cols[map.ColIban].Replace(" ", "").ToUpperInvariant() : "";
 
             string hash = FinTsImportService.BuildTransactionHash(cleanAccountIban, valueDate, amount, partner, purpose);
-            if (_repo.TransactionExistsByExternalHash(hash))
+            bool isDup = _repo.TransactionExistsByExternalHash(hash) ||
+                         existingTx.Any(t =>
+                             t.Amount == amount &&
+                             (Math.Abs((t.BookingDate.Date - bookingDate.Date).TotalDays) <= 1 ||
+                              Math.Abs((t.ValueDate.Date - valueDate.Date).TotalDays) <= 1));
+
+            result.Add(new CsvPreviewRow
+            {
+                BookingDate = bookingDate,
+                ValueDate = valueDate,
+                PartnerName = partner,
+                PartnerIban = partnerIban,
+                Purpose = purpose,
+                Amount = amount,
+                IsDuplicate = isDup,
+                RawCsvHeader = inspection.Lines.Length > map.HeaderRowIndex ? inspection.Lines[map.HeaderRowIndex] : "",
+                RawCsvLine = inspection.Lines[i]
+            });
+        }
+
+        return result;
+    }
+
+    public (int Imported, int Duplicates) ImportMappedRows(IEnumerable<CsvPreviewRow> rows, BankAccount account, string actor, string sourceFileName = "")
+    {
+        string cleanAccountIban = account.Iban.Replace(" ", "").ToUpperInvariant();
+        string headerLine = string.Join(";", rows.FirstOrDefault() != null ? Array.Empty<string>() : Array.Empty<string>());
+        int imported = 0;
+        int duplicates = 0;
+
+        foreach (var r in rows)
+        {
+            if (r.IsDuplicate)
             {
                 duplicates++;
                 continue;
             }
 
+            string rawBlock =
+                $"Import-Verfahren: Bank-CSV-Import\n" +
+                $"Quelldatei:       {(string.IsNullOrWhiteSpace(sourceFileName) ? "CSV-Datei" : sourceFileName)}\n" +
+                $"Importiert am:    {DateTime.Now:dd.MM.yyyy HH:mm:ss} Uhr ({actor})\n" +
+                $"------------------------------------------------------------\n" +
+                $"CSV-Kopfzeile:\n{r.RawCsvHeader}\n\n" +
+                $"CSV-Originalzeile:\n{r.RawCsvLine}";
+
+
+            string hash = FinTsImportService.BuildTransactionHash(cleanAccountIban, r.ValueDate, r.Amount, r.PartnerName, r.Purpose);
             _repo.SaveTransaction(new TransactionEntry
             {
                 BankAccountId = account.Id,
                 ExternalTransactionHash = hash,
-                BookingDate = bookingDate,
-                ValueDate = valueDate,
-                Amount = amount,
-                PartnerName = partner,
-                PartnerIban = partnerIban,
-                Purpose = purpose,
+                BookingDate = r.BookingDate,
+                ValueDate = r.ValueDate,
+                Amount = r.Amount,
+                PartnerName = r.PartnerName,
+                PartnerIban = r.PartnerIban,
+                Purpose = r.Purpose,
+                RawBankData = rawBlock,
                 Status = BookingStatus.Draft
             }, actor);
 
@@ -97,12 +194,22 @@ public class CsvBankImporter
         return (imported, duplicates);
     }
 
+    private static char DetectDelimiter(string[] lines)
+    {
+        var sample = lines.Take(15).ToList();
+        int semi = sample.Sum(l => l.Count(c => c == ';'));
+        int comma = sample.Sum(l => l.Count(c => c == ','));
+        int tab = sample.Sum(l => l.Count(c => c == '\t'));
+        if (tab > semi && tab > comma) return '\t';
+        return semi >= comma ? ';' : ',';
+    }
+
     private static int FindHeaderRowIndex(string[] lines, char delimiter)
     {
         for (int i = 0; i < Math.Min(lines.Length, 25); i++)
         {
             string lower = lines[i].ToLowerInvariant();
-            if ((lower.Contains("buchungstag") || lower.Contains("datum")) && lower.Contains("betrag"))
+            if ((lower.Contains("buchungstag") || lower.Contains("datum")) && (lower.Contains("betrag") || lower.Contains("umsatz")))
                 return i;
         }
         return -1;

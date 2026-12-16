@@ -96,9 +96,9 @@ public class KasseDbContext : IDisposable
                 FOREIGN KEY(BankAccountId) REFERENCES BankAccounts(Id)
             );
 
-            CREATE TABLE IF NOT EXISTS ReceiptAttachments (
+                        CREATE TABLE IF NOT EXISTS ReceiptAttachments (
                 Id TEXT PRIMARY KEY,
-                TransactionId TEXT NOT NULL,
+                TransactionId TEXT NULL,
                 RelativeFilePath TEXT NOT NULL,
                 OriginalFileName TEXT NOT NULL,
                 DocumentType TEXT NOT NULL DEFAULT 'Rechnung',
@@ -109,8 +109,45 @@ public class KasseDbContext : IDisposable
                 ReplacedByAttachmentId TEXT NOT NULL DEFAULT '',
                 ReplacementReason TEXT NOT NULL DEFAULT '',
                 UploadedAt TEXT NOT NULL,
-                UploadedBy TEXT NOT NULL,
-                FOREIGN KEY(TransactionId) REFERENCES Transactions(Id)
+                UploadedBy TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS AuditLog (
+                SequenceNumber INTEGER PRIMARY KEY AUTOINCREMENT,
+                TimestampUtc TEXT NOT NULL,
+                Actor TEXT NOT NULL,
+                Action TEXT NOT NULL,
+                EntityType TEXT NOT NULL,
+                EntityId TEXT NOT NULL,
+                DetailsJson TEXT NOT NULL DEFAULT '',
+                PayloadJson TEXT NOT NULL DEFAULT '',
+                PreviousHash TEXT NOT NULL,
+                EntryHash TEXT NOT NULL
+            );
+
+            CREATE VIRTUAL TABLE IF NOT EXISTS SearchIndex USING fts5(
+                TransactionId UNINDEXED,
+                PartnerName,
+                Purpose,
+                CategoryName,
+                ApprovedBy,
+                InternalNotes,
+                ReceiptText
+            );
+            CREATE TABLE IF NOT EXISTS ReceiptAttachments (
+                Id TEXT PRIMARY KEY,
+                TransactionId TEXT NULL,
+                RelativeFilePath TEXT NOT NULL,
+                OriginalFileName TEXT NOT NULL,
+                DocumentType TEXT NOT NULL DEFAULT 'Rechnung',
+                FileSha256Hash TEXT NOT NULL,
+                FileSizeBytes INTEGER NOT NULL,
+                ExtractedFullText TEXT NOT NULL DEFAULT '',
+                Status INTEGER NOT NULL DEFAULT 0,
+                ReplacedByAttachmentId TEXT NOT NULL DEFAULT '',
+                ReplacementReason TEXT NOT NULL DEFAULT '',
+                UploadedAt TEXT NOT NULL,
+                UploadedBy TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS AuditLog (
@@ -221,6 +258,62 @@ public class KasseDbContext : IDisposable
         {
             try { ExecuteNonQuery(sql); } catch { }
         }
+        // Falls ReceiptAttachments.TransactionId noch NOT NULL ist -> Tabelle einmalig für offene Belege umbauen
+        bool txIdIsNotNull = false;
+        using (var checkConn = CreateOpenConnection())
+        using (var checkCmd = checkConn.CreateCommand())
+        {
+            checkCmd.CommandText = "PRAGMA table_info(ReceiptAttachments);";
+            using var r = checkCmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (r.GetString(1).Equals("TransactionId", StringComparison.OrdinalIgnoreCase) && r.GetInt32(3) == 1)
+                    txIdIsNotNull = true;
+            }
+        }
+
+        if (txIdIsNotNull)
+        {
+            ExecuteNonQuery("""
+                PRAGMA foreign_keys = OFF;
+                BEGIN TRANSACTION;
+                ALTER TABLE ReceiptAttachments RENAME TO ReceiptAttachments_Old;
+                CREATE TABLE ReceiptAttachments (
+                    Id TEXT PRIMARY KEY,
+                    TransactionId TEXT NULL,
+                    RelativeFilePath TEXT NOT NULL,
+                    OriginalFileName TEXT NOT NULL,
+                    DocumentType TEXT NOT NULL DEFAULT 'Rechnung',
+                    FileSha256Hash TEXT NOT NULL,
+                    FileSizeBytes INTEGER NOT NULL,
+                    ExtractedFullText TEXT NOT NULL DEFAULT '',
+                    Status INTEGER NOT NULL DEFAULT 0,
+                    ReplacedByAttachmentId TEXT NOT NULL DEFAULT '',
+                    ReplacementReason TEXT NOT NULL DEFAULT '',
+                    UploadedAt TEXT NOT NULL,
+                    UploadedBy TEXT NOT NULL,
+                    DocumentDate TEXT,
+                    PartnerName TEXT NOT NULL DEFAULT '',
+                    InvoiceNumber TEXT NOT NULL DEFAULT '',
+                    Purpose TEXT NOT NULL DEFAULT '',
+                    Notes TEXT NOT NULL DEFAULT '',
+                    Department TEXT NOT NULL DEFAULT '',
+                    CategoryId TEXT NOT NULL DEFAULT '',
+                    Amount REAL NULL,
+                    IsExpense INTEGER NOT NULL DEFAULT 1
+                );
+                INSERT INTO ReceiptAttachments SELECT
+                    Id, TransactionId, RelativeFilePath, OriginalFileName, DocumentType,
+                    FileSha256Hash, FileSizeBytes, ExtractedFullText, Status,
+                    ReplacedByAttachmentId, ReplacementReason, UploadedAt, UploadedBy, DocumentDate,
+                    PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense
+                FROM ReceiptAttachments_Old;
+                DROP TABLE ReceiptAttachments_Old;
+                COMMIT;
+                PRAGMA foreign_keys = ON;
+                """);
+        }
+
     }
 
     public void ExecuteNonQuery(string sql)

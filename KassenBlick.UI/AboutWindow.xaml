@@ -1,8 +1,8 @@
 <Window x:Class="KassenBlick.UI.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Über KassenBlick" Height="410" Width="440"
-        MinHeight="360" MinWidth="380"
+        Title="Über KassenBlick" Height="550" Width="440"
+        MinHeight="500" MinWidth="400"
         Icon="Assets/KassenBlickLogo.ico"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
         Background="#F4F6F9" FontFamily="Segoe UI">

@@ -145,6 +145,50 @@ public partial class KasseRepository
         AppendAuditEntry(conn, tx, actor, "ATTACHMENT_UPDATED", "ReceiptAttachment", attachmentId, new { DocumentType = documentType, DocumentDate = documentDate });
         tx.Commit();
     }
+    public void UpdateUnassignedAttachmentDetails(ReceiptAttachment att, string actor)
+    {
+        using var conn = _db.CreateOpenConnection();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE ReceiptAttachments
+            SET DocumentType = $Type,
+                DocumentDate = $Date,
+                PartnerName = $Partner,
+                InvoiceNumber = $InvNr,
+                Purpose = $Purpose,
+                Notes = $Notes,
+                Department = $Dept,
+                CategoryId = $CatId,
+                Amount = $Amount,
+                IsExpense = $IsExpense
+            WHERE Id = $Id;
+            """;
+        cmd.Parameters.AddWithValue("$Type", att.DocumentType ?? "Rechnung");
+        cmd.Parameters.AddWithValue("$Date", att.DocumentDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$Partner", att.PartnerName ?? "");
+        cmd.Parameters.AddWithValue("$InvNr", att.InvoiceNumber ?? "");
+        cmd.Parameters.AddWithValue("$Purpose", att.Purpose ?? "");
+        cmd.Parameters.AddWithValue("$Notes", att.Notes ?? "");
+        cmd.Parameters.AddWithValue("$Dept", att.Department ?? "");
+        cmd.Parameters.AddWithValue("$CatId", att.CategoryId ?? "");
+        cmd.Parameters.AddWithValue("$Amount", att.Amount.HasValue ? (double)att.Amount.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("$IsExpense", att.IsExpense ? 1 : 0);
+        cmd.Parameters.AddWithValue("$Id", att.Id);
+        cmd.ExecuteNonQuery();
+
+        AppendAuditEntry(conn, tx, actor, "ATTACHMENT_DETAILS_UPDATED", "ReceiptAttachment", att.Id, new
+        {
+            att.PartnerName,
+            att.Amount,
+            att.InvoiceNumber,
+            att.DocumentDate,
+            att.Department,
+            att.CategoryId
+        });
+        tx.Commit();
+    }
 
     private static ReceiptAttachment MapAttachment(SqliteDataReader reader) => new()
     {

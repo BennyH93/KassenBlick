@@ -21,6 +21,7 @@ public partial class ReceiptCaptureWindow : Window
     private readonly string _localSourceFilePath;
     private readonly TransactionEntry? _fixedTransaction;
     private readonly string? _inboxRelativePath;
+    private readonly ReceiptAttachment? _editingAttachment;
     private Windows.Data.Pdf.PdfDocument? _pdfDoc;
 
     private uint _currentPageIndex;
@@ -28,13 +29,18 @@ public partial class ReceiptCaptureWindow : Window
     public bool WasArchived { get; private set; }
     public bool WasSkipped { get; private set; }
 
-    public ReceiptCaptureWindow(string localSourceFilePath, TransactionEntry? fixedTransaction = null, string? inboxRelativePath = null)
+    public ReceiptCaptureWindow(
+        string localSourceFilePath,
+        TransactionEntry? fixedTransaction = null,
+        string? inboxRelativePath = null,
+        ReceiptAttachment? editingAttachment = null)
     {
         InitializeComponent();
         WindowStateHelper.Attach(this, "ReceiptCaptureWindow");
         _localSourceFilePath = localSourceFilePath;
         _fixedTransaction = fixedTransaction;
         _inboxRelativePath = inboxRelativePath;
+        _editingAttachment = editingAttachment;
 
         CmbDocType.ItemsSource = AppSession.Config.DocumentTypes;
         CmbDepartment.ItemsSource = AppSession.Config.Departments;
@@ -46,14 +52,43 @@ public partial class ReceiptCaptureWindow : Window
     private async Task InitializePreviewAndFieldsAsync()
     {
         var fi = new FileInfo(_localSourceFilePath);
-        string cleanDisplayName = !string.IsNullOrWhiteSpace(_inboxRelativePath)
-            ? Path.GetFileName(_inboxRelativePath)
-            : System.Text.RegularExpressions.Regex.Replace(fi.Name, @"^[0-9a-fA-F]{32}_", "");
+        string cleanDisplayName = _editingAttachment != null
+            ? Path.GetFileName(_editingAttachment.RelativeFilePath)
+            : (!string.IsNullOrWhiteSpace(_inboxRelativePath)
+                ? Path.GetFileName(_inboxRelativePath)
+                : System.Text.RegularExpressions.Regex.Replace(fi.Name, @"^[0-9a-fA-F]{32}_", ""));
 
         TxtSourceTitle.Text = cleanDisplayName;
-        TxtSourceSub.Text = !string.IsNullOrWhiteSpace(_inboxRelativePath)
-            ? $"Quelle: Überwachte Ablage ({_inboxRelativePath}) • {fi.Length / 1024.0:N1} KB"
-            : $"Quelle: Lokale Datei • {fi.Length / 1024.0:N1} KB";
+        TxtSourceSub.Text = _editingAttachment != null
+            ? $"Quelle: Vorerfasster offener Beleg ({_editingAttachment.RelativeFilePath}) • {fi.Length / 1024.0:N1} KB"
+            : (!string.IsNullOrWhiteSpace(_inboxRelativePath)
+                ? $"Quelle: Überwachte Ablage ({_inboxRelativePath}) • {fi.Length / 1024.0:N1} KB"
+                : $"Quelle: Lokale Datei • {fi.Length / 1024.0:N1} KB");
+
+        if (_editingAttachment != null)
+        {
+            Title = "Offenen Beleg bearbeiten / zuordnen";
+            PanelActionsFixedTx.Visibility = Visibility.Collapsed;
+            PanelActionsInbox.Visibility = Visibility.Visible;
+            TxtContextInfo.Text = "Offener Beleg bearbeiten: Ändere die Metadaten oder ordne den Beleg jetzt einer Buchung zu.";
+
+            CmbDirection.SelectedIndex = _editingAttachment.IsExpense ? 0 : 1;
+            DpDocumentDate.SelectedDate = _editingAttachment.DocumentDate ?? DateTime.Today;
+            TxtPartner.Text = _editingAttachment.PartnerName;
+            TxtInvoiceNumber.Text = _editingAttachment.InvoiceNumber;
+            CmbDocType.Text = string.IsNullOrWhiteSpace(_editingAttachment.DocumentType) ? "Rechnung" : _editingAttachment.DocumentType;
+            TxtAmount.Text = _editingAttachment.Amount.HasValue ? _editingAttachment.Amount.Value.ToString("0.00", CultureInfo.CurrentCulture) : "";
+            TxtPurpose.Text = _editingAttachment.Purpose;
+            TxtNotes.Text = _editingAttachment.Notes;
+            if (!string.IsNullOrWhiteSpace(_editingAttachment.Department))
+                CmbDepartment.SelectedItem = _editingAttachment.Department;
+            if (!string.IsNullOrWhiteSpace(_editingAttachment.CategoryId))
+                CmbCategory.SelectedItem = AppSession.Config.Categories.FirstOrDefault(c => c.Id == _editingAttachment.CategoryId);
+
+            TxtTargetPathPreview.Text = _editingAttachment.RelativeFilePath;
+            await LoadDocumentPreviewAsync(_editingAttachment.ExtractedFullText);
+            return;
+        }
 
         // 1. Duplikat-Prüfung per SHA-256
         string sha = VaultService.ComputeFileSha256(_localSourceFilePath);
@@ -230,10 +265,32 @@ public partial class ReceiptCaptureWindow : Window
                 : null;
 
             await AppSession.RefreshStorageTokenIfNeededAsync();
-            await AppSession.ReceiptStorage!.ArchiveReceiptWithMetadataAsync(
-                _localSourceFilePath, targetTx, docDate, isExpense,
-                partner, invNr, docType, purpose, notes, dept, cat?.Id ?? "", amount,
-                AppSession.CurrentActor, allowDuplicate: BannerDuplicate.Visibility == Visibility.Visible);
+
+            if (_editingAttachment != null)
+            {
+                _editingAttachment.IsExpense = isExpense;
+                _editingAttachment.DocumentDate = docDate;
+                _editingAttachment.PartnerName = partner;
+                _editingAttachment.InvoiceNumber = invNr;
+                _editingAttachment.DocumentType = docType;
+                _editingAttachment.Purpose = purpose;
+                _editingAttachment.Notes = notes;
+                _editingAttachment.Department = dept;
+                _editingAttachment.CategoryId = cat?.Id ?? "";
+                _editingAttachment.Amount = amount;
+
+                AppSession.Repo!.UpdateUnassignedAttachmentDetails(_editingAttachment, AppSession.CurrentActor);
+
+                if (targetTx != null)
+                    AppSession.Repo!.AssignAttachmentToTransaction(_editingAttachment.Id, targetTx.Id, AppSession.CurrentActor);
+            }
+            else
+            {
+                await AppSession.ReceiptStorage!.ArchiveReceiptWithMetadataAsync(
+                    _localSourceFilePath, targetTx, docDate, isExpense,
+                    partner, invNr, docType, purpose, notes, dept, cat?.Id ?? "", amount,
+                    AppSession.CurrentActor, allowDuplicate: BannerDuplicate.Visibility == Visibility.Visible);
+            }
 
             // Fehlende Metadaten auf Wunsch direkt in die Ziel-Buchung übernehmen
             if (targetTx != null)

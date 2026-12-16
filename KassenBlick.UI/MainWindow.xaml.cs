@@ -190,9 +190,30 @@ public partial class MainWindow : Window
         GridTransactions.ItemsSource = list;
         TxtStatusBar.Text = $"{list.Count} Buchung(en) geladen.";
     }
+    private void CommandFind_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
+    {
+        TxtSearch.Focus();
+        TxtSearch.SelectAll();
+    }
+
+    private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        BtnClearSearch.Visibility = string.IsNullOrEmpty(TxtSearch.Text) ? Visibility.Collapsed : Visibility.Visible;
+        if (string.IsNullOrEmpty(TxtSearch.Text))
+            ReloadTransactions();
+    }
+
+    private void BtnClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        TxtSearch.Clear();
+        TxtSearch.Focus();
+    }
 
     private void BtnSearch_Click(object sender, RoutedEventArgs e) => ReloadTransactions();
-    private void TxtSearch_KeyUp(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ReloadTransactions(); }
+    private void TxtSearch_KeyUp(object sender, KeyEventArgs e) { 
+        if (e.Key == Key.Enter) ReloadTransactions();
+        if (e.Key == Key.Escape) { TxtSearch.Clear(); return; }
+    }
 
     private void GridTransactions_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -470,6 +491,31 @@ public partial class MainWindow : Window
         lb.ItemTemplate = new DataTemplate { VisualTree = factory };
         Grid.SetRow(lb, 1);
         root.Children.Add(lb);
+
+        lb.MouseDoubleClick += async (_, _) =>
+        {
+            if (lb.SelectedItem is not ReceiptAttachment att) return;
+            await AppSession.RefreshStorageTokenIfNeededAsync();
+            byte[] data = await AppSession.Storage!.ReadFileBytesAsync(att.RelativeFilePath);
+            string tmp = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}_{Path.GetFileName(att.RelativeFilePath)}");
+            try
+            {
+                await File.WriteAllBytesAsync(tmp, data);
+                var editDlg = new ReceiptCaptureWindow(tmp, fixedTransaction: null, inboxRelativePath: null, editingAttachment: att) { Owner = win };
+                if (editDlg.ShowDialog() == true && editDlg.WasArchived)
+                {
+                    var refreshed = AppSession.Repo!.GetUnassignedAttachments();
+                    lb.ItemsSource = refreshed;
+                    win.Title = $"Offene / vorerfasste Belege ({refreshed.Count})";
+                    await RefreshReceiptCountersAsync();
+                    ReloadTransactions();
+                }
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+        };
 
         var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var btnOpenPdf = new Button { Content = "Beleg öffnen", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };

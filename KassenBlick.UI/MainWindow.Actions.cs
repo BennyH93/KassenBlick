@@ -311,10 +311,13 @@ public partial class MainWindow
         if (dlg.ShowDialog() != true) return;
 
         var importer = new CsvBankImporter(AppSession.Repo!);
-        var (imported, duplicates) = importer.ImportCsvFile(dlg.FileName, _selectedAccount, AppSession.CurrentActor);
-        await AppSession.Sync!.PushAfterSaveAsync();
-        ReloadTransactions();
-        TxtStatusBar.Text = $"CSV-Import: {imported} neue Buchungen, {duplicates} Duplikate übersprungen.";
+        var mapDlg = new CsvImportMappingWindow(importer, dlg.FileName, _selectedAccount) { Owner = this };
+        if (mapDlg.ShowDialog() == true)
+        {
+            await AppSession.Sync!.PushAfterSaveAsync();
+            ReloadTransactions();
+            TxtStatusBar.Text = $"CSV-Import: {mapDlg.ImportedCount} neue Buchungen, {mapDlg.DuplicateCount} Duplikate übersprungen.";
+        }
     }
 
     private async void BtnExportAudit_Click(object sender, RoutedEventArgs e)

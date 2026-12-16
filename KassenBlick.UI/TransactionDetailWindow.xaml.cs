@@ -125,11 +125,28 @@ public partial class TransactionDetailWindow : Window
     }
     private void BtnRawLog_Click(object sender, RoutedEventArgs e)
     {
-        string raw = string.IsNullOrWhiteSpace(_tx.RawBankData)
-            ? "Für diese Buchung wurden noch keine Rohdaten gespeichert (z. B. manueller Import oder älterer Abruf).\n\nTipp: Bei einem erneuten Bankabruf werden Rohdaten rückwirkend ergänzt."
-            : _tx.RawBankData;
+        string raw = _tx.RawBankData?.Trim() ?? "";
 
-        var win = new Window { Title = "Bank-Rohdaten (Original-Import)", Width = 620, Height = 460, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        // Falls noch kein 3-zeiliger Verfahren-Header enthalten ist (z. B. FinTS oder manuelle Buchung) -> voranstellen
+        if (!raw.StartsWith("Import-Verfahren:", StringComparison.OrdinalIgnoreCase))
+        {
+            var acc = AppSession.Repo?.GetAllBankAccountsIncludingInactive().FirstOrDefault(a => a.Id == _tx.BankAccountId);
+            string method = acc?.IsAutomaticSync == true ? "FinTS / HBCI Online-Banking" : "Manuelle Buchungserfassung";
+            string accountLabel = acc != null ? acc.DisplayName : _tx.BankAccountId;
+            string createdLocal = _tx.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss");
+
+            string header =
+                $"Import-Verfahren: {method}\n" +
+                $"Konto:            {accountLabel}\n" +
+                $"Erfasst am:       {createdLocal} Uhr\n" +
+                $"------------------------------------------------------------";
+
+            raw = string.IsNullOrWhiteSpace(raw)
+                ? $"{header}\nKeine weiteren Bank-Rohdaten vorhanden."
+                : $"{header}\n{raw}";
+        }
+
+        var win = new Window { Title = "Bank-Rohdaten (Original-Import)", Width = 650, Height = 480, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var tb = new TextBox
         {
             Text = raw,

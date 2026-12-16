@@ -7,6 +7,13 @@
         WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F1F5F9" FontFamily="Segoe UI">
 
+    <Window.InputBindings>
+        <KeyBinding Key="F" Modifiers="Control" Command="{x:Static ApplicationCommands.Find}"/>
+    </Window.InputBindings>
+    <Window.CommandBindings>
+        <CommandBinding Command="{x:Static ApplicationCommands.Find}" Executed="CommandFind_Executed"/>
+    </Window.CommandBindings>
+
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -90,11 +97,18 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBox x:Name="TxtSearch" Width="230" Height="32" Padding="8,5" ToolTip="Volltextsuche über Partner, Verwendungszweck, PDF-Text &amp; E-Mails" KeyUp="TxtSearch_KeyUp"/>
+                    <Grid Width="240" Height="32">
+                        <TextBox x:Name="TxtSearch" Height="32" Padding="8,5,26,5"
+                                 ToolTip="Volltextsuche über Partner, Verwendungszweck, PDF-Text &amp; E-Mails (Strg+F | Esc = Löschen)"
+                                 TextChanged="TxtSearch_TextChanged" KeyUp="TxtSearch_KeyUp"/>
+                        <Button x:Name="BtnClearSearch" Content="✕" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Margin="0,0,4,0" Background="Transparent" BorderThickness="0" Foreground="#64748B" FontWeight="Bold"
+                                Cursor="Hand" Visibility="Collapsed" ToolTip="Suche löschen (Esc)" Click="BtnClearSearch_Click"/>
+                    </Grid>
                     <Button Content="Suchen" Width="70" Height="32" Margin="6,0,10,0" Click="BtnSearch_Click"/>
                     <Button x:Name="BtnToggleDetails" Content="Details ▶" Height="32" Padding="12,0"
-                        Background="#F1F5F9" BorderBrush="#CBD5E1" FontWeight="SemiBold"
-                        ToolTip="Detail- &amp; Belegbereich rechts ein- oder ausblenden" Click="BtnToggleDetails_Click"/>
+                            Background="#F1F5F9" BorderBrush="#CBD5E1" FontWeight="SemiBold"
+                            ToolTip="Detail- &amp; Belegbereich rechts ein- oder ausblenden" Click="BtnToggleDetails_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
