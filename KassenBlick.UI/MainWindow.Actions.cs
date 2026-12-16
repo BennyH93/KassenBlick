@@ -67,16 +67,16 @@ public partial class MainWindow
     private async void BtnSyncBank_Click(object sender, RoutedEventArgs e)
     {
         var allGiroAccounts = AppSession.Repo!.GetAllBankAccounts()
-            .Where(a => a.Type == AccountType.Girokonto && !string.IsNullOrWhiteSpace(a.Blz))
+            .Where(a => a.IsAutomaticSync && !string.IsNullOrWhiteSpace(a.Blz))
             .ToList();
 
         if (allGiroAccounts.Count == 0)
         {
-            MessageBox.Show("Es ist noch kein Girokonto für den Online-Abruf eingerichtet.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Es ist noch kein Bankkonto für den Online-Abruf eingerichtet.", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        // Alle Banken (BLZ) ermitteln, für die auf diesem PC bereits ein Tresor-Zugang existiert
+        // Pro Bank (BLZ) gruppieren: z.B. Gruppe 1 = Volksbank (3 Konten), Gruppe 2 = Sparkasse (2 Konten)
         var bankGroups = allGiroAccounts
             .GroupBy(a => a.Blz.Trim())
             .Select(g => new
@@ -88,44 +88,43 @@ public partial class MainWindow
             })
             .ToList();
 
-        var configuredGroups = bankGroups
-            .Where(g => g.CredStatus.State != KassenBlick.Core.Security.BankCredentialState.NotConfigured)
-            .ToList();
-
-        // Falls auf diesem PC noch gar kein Banking-Zugang im Tresor hinterlegt ist
-        if (configuredGroups.Count == 0)
-        {
-            var firstBank = bankGroups[0];
-            var res = MessageBox.Show(
-                $"Auf diesem PC ist noch kein persönlicher Online-Banking-Zugang im Tresor hinterlegt.\n\nMöchtest du den Zugang für '{firstBank.BankName}' (BLZ {firstBank.Blz}) jetzt einrichten?",
-                "Banking-Zugang erforderlich",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (res == MessageBoxResult.Yes)
-            {
-                var setup = new BankSetupWindow(firstBank.Blz) { Owner = this };
-                if (setup.ShowDialog() == true)
-                    ReloadAccounts();
-            }
-            return;
-        }
-
         int totalImported = 0;
         var combinedDebugLog = new System.Text.StringBuilder();
 
-        foreach (var group in configuredGroups)
+        foreach (var group in bankGroups)
         {
-            string activeUserId = group.CredStatus.UserId;
-            string? pin = group.CredStatus.PlainPin;
+            var credStatus = group.CredStatus;
 
-            // Zugang nach >7 Tagen gesperrt oder PIN nicht gespeichert -> kurz entsperren
+            // Falls für diese Bank (BLZ) auf diesem PC kein Zugang hinterlegt ist -> fragen; "Nein" überspringt nur diese Bank!
+            if (credStatus.State == KassenBlick.Core.Security.BankCredentialState.NotConfigured)
+            {
+                var res = MessageBox.Show(
+                    $"Auf diesem PC ist noch kein Online-Banking-Zugang für '{group.BankName}' (BLZ {group.Blz}, {group.Accounts.Count} Konten) hinterlegt.\n\nMöchtest du diesen Zugang jetzt einrichten?",
+                    $"Banking-Zugang ({group.BankName})",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (res != MessageBoxResult.Yes)
+                    continue;
+
+                var setup = new BankSetupWindow(group.Blz) { Owner = this };
+                if (setup.ShowDialog() != true)
+                    continue;
+
+                credStatus = AppSession.Vault.GetLocalBankLoginStatus(group.Blz);
+                if (credStatus.State == KassenBlick.Core.Security.BankCredentialState.NotConfigured)
+                    continue;
+            }
+
+            string activeUserId = credStatus.UserId;
+            string? pin = credStatus.PlainPin;
+
             if (string.IsNullOrEmpty(pin))
             {
                 var choice = PromptUnlockOrReconfigureBankDialog(
                     group.BankName,
                     activeUserId,
-                    group.CredStatus.RememberPinEnabled);
+                    credStatus.RememberPinEnabled);
 
                 if (choice.Action == BankUnlockAction.Cancel)
                     continue;
