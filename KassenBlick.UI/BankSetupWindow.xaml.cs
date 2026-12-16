@@ -17,13 +17,38 @@ public partial class BankSetupWindow : Window
     private readonly string? _preselectBlz;
     private bool _suppressSearch;
 
+    private static string CatalogJsonPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "KassenBlick",
+        "banks.json");
+
     public BankSetupWindow(string? preselectBlz = null)
     {
         InitializeComponent();
         _preselectBlz = preselectBlz?.Trim();
-        AppSession.BankCatalog.LoadBuiltInBanks();
-        ListBanks.ItemsSource = AppSession.BankCatalog.Search("");
-        ApplyPreselectionIfRequested();
+        Closed += (_, _) => System.Windows.Input.Mouse.OverrideCursor = null;
+        Loaded += async (_, _) => await InitializeCatalogAsync();
+    }
+
+    private async Task InitializeCatalogAsync()
+    {
+        try
+        {
+            PbCatalogLoading.Visibility = Visibility.Visible;
+            TxtStatus.Text = "Lade deutsches Bankenverzeichnis...";
+            await AppSession.BankCatalog.EnsureLoadedAndUpToDateAsync(CatalogJsonPath);
+            ListBanks.ItemsSource = AppSession.BankCatalog.Search(TxtBankSearch.Text);
+            TxtStatus.Text = $"{AppSession.BankCatalog.AllEntries.Count} Banken bereit.";
+            ApplyPreselectionIfRequested();
+        }
+        catch (Exception ex)
+        {
+            TxtStatus.Text = "Hinweis: Bankenliste konnte nicht geladen werden (" + ex.Message + ")";
+        }
+        finally
+        {
+            PbCatalogLoading.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void ApplyPreselectionIfRequested()
@@ -38,6 +63,7 @@ public partial class BankSetupWindow : Window
         ListBanks.ItemsSource = new List<BankCatalogEntry> { match };
         ListBanks.SelectedIndex = 0;
         _selectedBank = match;
+        TxtFinTsUrl.Text = match.FinTsUrl;
         TxtStatus.Text = $"Bank '{match.BankName}' vorausgewählt – bitte eigenen Online-Banking-Zugang eingeben.";
         TxtUserId.Focus();
     }
@@ -51,7 +77,10 @@ public partial class BankSetupWindow : Window
     private void ListBanks_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         _selectedBank = ListBanks.SelectedItem as BankCatalogEntry;
-        if (ListBanks.Items.Count == 1) ListBanks.SelectedIndex = 0;
+        if (_selectedBank != null)
+            TxtFinTsUrl.Text = _selectedBank.FinTsUrl;
+        else if (ListBanks.Items.Count == 1)
+            ListBanks.SelectedIndex = 0;
     }
 
     private async void BtnFetchAccounts_Click(object sender, RoutedEventArgs e)
@@ -62,6 +91,7 @@ public partial class BankSetupWindow : Window
             return;
         }
 
+        string effectiveUrl = TxtFinTsUrl.Text.Trim();
         string userId = TxtUserId.Text.Trim();
         string pin = PwdBankPin.Password;
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(pin))
@@ -70,21 +100,58 @@ public partial class BankSetupWindow : Window
             return;
         }
 
+        BtnFetchAccounts.IsEnabled = false;
+        PbCatalogLoading.Visibility = Visibility.Visible;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        var discovery = new FinTsAccountDiscoveryService(AppSession.Repo!);
+
+        Task<string> PromptTan(string msg)
+        {
+            System.Windows.Input.Mouse.OverrideCursor = null;
+            MessageBox.Show(msg + "\n\nFalls App-Freigabe (z. B. DKB-App / SecureGo plus): Bitte jetzt am Handy bestätigen und danach OK klicken.",
+                "TAN-Freigabe", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            return Task.FromResult("");
+        }
+
         try
         {
-            BtnFetchAccounts.IsEnabled = false;
-            TxtStatus.Text = "Verbinde mit Bank & lade Konten...";
-
-            var discovery = new FinTsAccountDiscoveryService(AppSession.Repo!);
-            _discovered = await discovery.DiscoverAccountsAsync(_selectedBank, userId, pin, msg =>
+            if (string.IsNullOrWhiteSpace(effectiveUrl))
             {
-                MessageBox.Show(msg + "\n\nFalls SecureGo plus / App-Freigabe: Bitte jetzt am Handy bestätigen und danach OK klicken.",
-                    "TAN-Freigabe", MessageBoxButton.OK, MessageBoxImage.Information);
-                return Task.FromResult("");
-            });
+                TxtStatus.Text = $"Ermittle aktuelle FinTS-Adresse für {_selectedBank.BankName}...";
+                effectiveUrl = await AppSession.BankCatalog.DiscoverLiveFinTsUrlAsync(_selectedBank) ?? "";
+                TxtFinTsUrl.Text = effectiveUrl;
+            }
 
-            // Persönlichen Zugang ausschließlich im lokalen PC-Tresor speichern (nie in der DB!)
-            AppSession.Vault.SaveLocalBankLogin(_selectedBank.Blz, userId, pin, ChkSavePin7Days.IsChecked == true);
+            TxtStatus.Text = "Verbinde mit Bank & lade Konten...";
+            var effectiveBank = _selectedBank with { FinTsUrl = effectiveUrl };
+
+            try
+            {
+                _discovered = await discovery.DiscoverAccountsAsync(effectiveBank, userId, pin, PromptTan);
+            }
+            catch (Exception firstEx) when (IsServerOrUrlError(firstEx))
+            {
+                TxtStatus.Text = "Hinterlegte Bank-Adresse veraltet – suche live nach neuer FinTS-URL...";
+                string? discoveredUrl = await AppSession.BankCatalog.DiscoverLiveFinTsUrlAsync(_selectedBank, effectiveUrl);
+
+                if (!string.IsNullOrWhiteSpace(discoveredUrl))
+                {
+                    effectiveUrl = discoveredUrl;
+                    TxtFinTsUrl.Text = effectiveUrl;
+                    effectiveBank = _selectedBank with { FinTsUrl = effectiveUrl };
+                    TxtStatus.Text = $"Neue Adresse gefunden ({effectiveUrl}) – verbinde erneut...";
+                    _discovered = await discovery.DiscoverAccountsAsync(effectiveBank, userId, pin, PromptTan);
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            // Funktionierende FinTS-URL automatisch & lautlos im lokalen Katalog speichern
+            await AppSession.BankCatalog.SaveCustomFinTsUrlAsync(effectiveBank.Blz, effectiveUrl, CatalogJsonPath);
+            AppSession.Vault.SaveLocalBankLogin(effectiveBank.Blz, userId, pin, ChkSavePin7Days.IsChecked == true);
 
             ListDiscoveredAccounts.ItemsSource = _discovered;
             BtnSaveSelection.IsEnabled = _discovered.Count > 0;
@@ -92,13 +159,34 @@ public partial class BankSetupWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Bank-Anmeldung fehlgeschlagen:\n\n{ex.Message}", "Bank-Anmeldung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
-            TxtStatus.Text = "Anmeldung fehlgeschlagen – Zugangsdaten prüfen.";
+            System.Windows.Input.Mouse.OverrideCursor = null;
+            string hint =
+                "\n\nHinweis: Die aktuelle FinTS-Server-URL konnte nicht automatisch ermittelt werden. " +
+                $"Bitte Google kurz nach \"{_selectedBank.BankName} FinTS URL\" und trage sie oben im Feld \"FinTS-Server\" ein.";
+
+            MessageBox.Show($"Bank-Anmeldung fehlgeschlagen:\n\n{ex.Message}{hint}",
+                "Bank-Anmeldung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            TxtStatus.Text = "Anmeldung fehlgeschlagen – Zugangsdaten oder FinTS-Server prüfen.";
         }
         finally
         {
+            System.Windows.Input.Mouse.OverrideCursor = null;
+            PbCatalogLoading.Visibility = Visibility.Collapsed;
             BtnFetchAccounts.IsEnabled = true;
         }
+    }
+
+    private static bool IsServerOrUrlError(Exception ex)
+    {
+        string msg = ex.ToString();
+        return msg.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("(404)", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("(405)", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("(502)", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("(503)", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("NameResolutionFailure", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("ConnectFailure", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains("keine FinTS-Server-URL", StringComparison.OrdinalIgnoreCase);
     }
 
     private async void BtnSaveSelection_Click(object sender, RoutedEventArgs e)
@@ -119,7 +207,7 @@ public partial class BankSetupWindow : Window
                     Blz = item.Blz,
                     BankName = item.BankName,
                     FinTsUrl = item.FinTsUrl,
-                    FinTsUserId = "", // Persönliche Kennung niemals in der geteilten DB ablegen!
+                    FinTsUserId = "",
                     IsActive = true,
                     OfficialBankLabel = $"{item.BankName} – {item.Iban}",
                 };
@@ -137,7 +225,6 @@ public partial class BankSetupWindow : Window
             }
         }
 
-        // Direkt nach Einrichtung ersten Umsatz- & Saldoabruf durchführen, damit der Kontostand sofort aktuell ist
         string userId = TxtUserId.Text.Trim();
         string pin = PwdBankPin.Password;
         if (savedAccounts.Count > 0 && !string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(pin))
@@ -156,7 +243,7 @@ public partial class BankSetupWindow : Window
                     AppSession.Config.Categories,
                     msg => Dispatcher.InvokeAsync(() =>
                     {
-                        MessageBox.Show(msg + "\n\nFalls SecureGo plus / App-Freigabe: Bitte jetzt am Handy bestätigen und danach OK klicken.",
+                        MessageBox.Show(msg + "\n\nFalls App-Freigabe: Bitte jetzt am Handy bestätigen und danach OK klicken.",
                             "TAN-Freigabe", MessageBoxButton.OK, MessageBoxImage.Information);
                         return "";
                     }).Task,
@@ -202,6 +289,7 @@ public partial class BankSetupWindow : Window
         _suppressSearch = true;
         TxtBankSearch.Text = $"{bank.BankName} – {bank.City} (BLZ {bank.Blz})";
         _suppressSearch = false;
+        TxtFinTsUrl.Text = bank.FinTsUrl;
         TxtUserId.Focus();
     }
 }

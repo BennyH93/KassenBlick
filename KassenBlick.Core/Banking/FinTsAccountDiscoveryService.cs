@@ -41,10 +41,7 @@ public class FinTsAccountDiscoveryService
         string pin,
         Func<string, Task<string>> promptTanCallback)
     {
-        string targetUrl = string.IsNullOrWhiteSpace(bank.FinTsUrl)
-            ? BankCatalogService.InferFinTsUrlFromBlz(bank.Blz)
-            : bank.FinTsUrl.Trim();
-
+        string targetUrl = (bank.FinTsUrl ?? "").Trim();
         if (string.IsNullOrWhiteSpace(targetUrl))
             throw new InvalidOperationException($"Für {bank.BankName} (BLZ {bank.Blz}) ist keine FinTS-Server-URL hinterlegt.");
 

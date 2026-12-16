@@ -38,9 +38,9 @@ public class FinTsImportService
         var messages = new List<string>();
         var debugLog = new StringBuilder();
 
-        string targetUrl = string.IsNullOrWhiteSpace(first.FinTsUrl)
-            ? BankCatalogService.InferFinTsUrlFromBlz(first.Blz)
-            : first.FinTsUrl.Trim();
+        string targetUrl = (first.FinTsUrl ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(targetUrl))
+            throw new InvalidOperationException($"Für {first.BankName} (BLZ {first.Blz}) ist keine FinTS-Server-URL hinterlegt.");
 
         string firstCleanIban = first.Iban.Replace(" ", "").ToUpperInvariant();
         var details = new ConnectionDetails
