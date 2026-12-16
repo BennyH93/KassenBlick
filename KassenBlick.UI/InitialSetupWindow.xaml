@@ -1,23 +1,25 @@
 <Window x:Class="KassenBlick.UI.InitialSetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"        
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"       
         Title="KassenBlick – Ersteinrichtung" Height="850" Width="620"
+        Icon="Assets/KassenBlickLogo.ico"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Background="#F4F6F9" FontFamily="Segoe UI">
 
     <Border Background="White" CornerRadius="10" Margin="18" Padding="22" BorderBrush="#E0E4E8" BorderThickness="1">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <!-- Kopfbereich -->
+                <!-- Kopfbereich mit echtem Logo -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <Border Background="#D9000D" Width="36" Height="36" CornerRadius="6" Margin="0,0,12,0">
-                        <TextBlock Text="+" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0"/>
-                    </Border>
+                    <Image Source="Assets/KassenBlickLogo.png" Width="64" Height="64" Margin="0,0,12,0"
+                        VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="KassenBlick einrichten" FontSize="19" FontWeight="Bold" Foreground="#1E293B"/>
                         <TextBlock Text="Schritt-für-Schritt Einrichtung" FontSize="12" Foreground="#64748B"/>
                     </StackPanel>
                 </StackPanel>
+
 
                 <!-- SCHRITT 1: Speicherart & Microsoft-Anmeldung -->
                 <TextBlock Text="Schritt 1: Synchronisation &amp; Anmeldung" FontWeight="Bold" Foreground="#0F172A" Margin="0,2,0,4"/>

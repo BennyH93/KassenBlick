@@ -2,21 +2,20 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="KassenBlick – Anmeldung" Height="500" Width="430"
+        Icon="Assets/KassenBlickLogo.ico"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Background="#F4F6F9" FontFamily="Segoe UI">
 
     <Border Background="White" CornerRadius="10" Margin="20" Padding="24" BorderBrush="#E0E4E8" BorderThickness="1">
         <StackPanel>
-            <!-- Kopfbereich -->
+            <!-- Kopfbereich mit echtem Logo -->
             <Grid Margin="0,0,0,18">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Border Background="#0F766E" Width="38" Height="38" CornerRadius="6" Margin="0,2,12,0" VerticalAlignment="Top">
-                    <TextBlock Text="€" Foreground="White" FontSize="22" FontWeight="Bold"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
+                <Image Source="Assets/KassenBlickLogo.png" Width="128" Height="128" Margin="0,0,12,0"
+                    VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="TxtWelcomeUser" Text="Hallo!" FontSize="18" FontWeight="Bold" Foreground="#1E293B" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtVereinSubtitle" Text="KassenBlick" FontSize="12" Foreground="#64748B" TextWrapping="Wrap" Margin="0,2,0,0"/>

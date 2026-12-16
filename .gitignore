@@ -3,6 +3,10 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+
+upload-update.bat
+.png
+
 # dotenv files
 .env
 
