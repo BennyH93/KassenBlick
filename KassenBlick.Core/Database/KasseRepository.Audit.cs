@@ -15,7 +15,13 @@ public partial class KasseRepository
         var list = new List<AuditLogEntry>();
         using var conn = _db.CreateOpenConnection();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM AuditLog ORDER BY SequenceNumber ASC;";
+        cmd.CommandText = """
+            SELECT SequenceNumber, TimestampUtc, Actor, Action, EntityType, EntityId,
+                   COALESCE(NULLIF(DetailsJson, ''), PayloadJson, '') AS Details,
+                   PreviousHash, EntryHash
+            FROM AuditLog
+            ORDER BY SequenceNumber ASC;
+            """;
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -53,6 +59,8 @@ public partial class KasseRepository
             }
         }
 
+        string detailsStr = details is string s ? s : JsonSerializer.Serialize(details);
+
         var entry = new AuditLogEntry
         {
             SequenceNumber = nextSeq,
@@ -61,7 +69,7 @@ public partial class KasseRepository
             Action = action,
             EntityType = entityType,
             EntityId = entityId,
-            DetailsJson = JsonSerializer.Serialize(details),
+            DetailsJson = detailsStr,
             PreviousHash = prevHash
         };
         entry.EntryHash = AuditChainService.ComputeEntryHash(entry);
@@ -69,8 +77,8 @@ public partial class KasseRepository
         using var insertCmd = conn.CreateCommand();
         insertCmd.Transaction = tx;
         insertCmd.CommandText = """
-            INSERT INTO AuditLog (SequenceNumber, TimestampUtc, Actor, Action, EntityType, EntityId, DetailsJson, PreviousHash, EntryHash)
-            VALUES ($Seq, $Ts, $Actor, $Action, $EntityType, $EntityId, $Details, $PrevHash, $EntryHash);
+            INSERT INTO AuditLog (SequenceNumber, TimestampUtc, Actor, Action, EntityType, EntityId, DetailsJson, PayloadJson, PreviousHash, EntryHash)
+            VALUES ($Seq, $Ts, $Actor, $Action, $EntityType, $EntityId, $Details, $Details, $PrevHash, $EntryHash);
             """;
         insertCmd.Parameters.AddWithValue("$Seq", entry.SequenceNumber);
         insertCmd.Parameters.AddWithValue("$Ts", entry.TimestampUtc.ToString("O"));

@@ -5,7 +5,7 @@ namespace KassenBlick.Core.Models;
 public enum AttachmentStatus
 {
     Active = 0,     // Aktueller, gültiger Beleg
-    Replaced = 1    // GoBD-archiviert (durch neueren Beleg ersetzt, bleibt im Prüfungsarchiv erhalten)
+    Replaced = 1    // archiviert (durch neueren Beleg ersetzt, bleibt im Prüfungsarchiv erhalten)
 }
 
 public class ReceiptAttachment
@@ -53,7 +53,7 @@ public class ReceiptAttachment
     // Ausgelesener Volltext (aus PDF, ZUGFeRD-XML oder E-Mail-Body für die sekundenschnelle FTS5-Suche!)
     public string ExtractedFullText { get; set; } = "";
 
-    // GoBD-Ersetzungs-Historie (kein hartes Löschen!)
+    // Ersetzungs-Historie (kein hartes Löschen!)
     public AttachmentStatus Status { get; set; } = AttachmentStatus.Active;
     public string ReplacedByAttachmentId { get; set; } = "";
     public string ReplacementReason { get; set; } = "";

@@ -26,8 +26,8 @@ public partial class ManualBookingWindow : Window
         CmbDepartment.ItemsSource = AppSession.Config.Departments;
         CmbCategory.ItemsSource = AppSession.Config.Categories.Where(c => c.IsActive).ToList();
 
-        // Nächste fortlaufende Beleg-Nr. (z. B. B0001) direkt vorbelegen
-        TxtInvoiceNumber.Text = AppSession.Repo!.GetNextSequentialReceiptNumber();
+        // Externe Rechnungs-/Quittungs-Nr. bleibt optional leer (Archiv-Nr. B0001... wird automatisch beim Archivieren vergeben)
+        TxtInvoiceNumber.Text = "";
         // Freigabe bleibt bewusst leer (Vier-Augen-Prinzip: Kassierer bucht, Leitung gibt frei)
         TxtApprovedBy.Text = "";
     }

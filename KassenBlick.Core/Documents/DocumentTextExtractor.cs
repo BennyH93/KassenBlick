@@ -334,9 +334,7 @@ public static class DocumentTextExtractor
         var attachments = new List<(string FileName, byte[] Content)>();
         foreach (var attachment in message.Attachments.OfType<MimePart>())
         {
-            using var ms = new MemoryStream();
-            attachment.Content.DecodeTo(ms);
-            string name = attachment.FileName ?? $"Anhang_{attachments.Count + 1}.bin";
+            using var ms = new MemoryStream();            string name = attachment.FileName ?? $"Anhang_{attachments.Count + 1}.bin";
             attachments.Add((name, ms.ToArray()));
         }
 

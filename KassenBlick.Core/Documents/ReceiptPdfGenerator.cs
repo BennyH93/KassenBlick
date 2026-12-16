@@ -106,20 +106,20 @@ public static class ReceiptPdfGenerator
 
         // Rechtlicher Hinweis (Kleingedrucktes) zu maschinell erstellten Belegen ohne Unterschrift:
         // Quellen:
-        // - BMF-Schreiben GoBD (Rz. 61 & Rz. 77): Belegfunktion & nachvollziehbare Protokollierung statt Formzwang ("Auf die Bezeichnung als Beleg kommt es nicht an").
-        // - BStBK GoBD-Praxisleitfaden (https://bstbk.de) & Steuerpraxis (https://onlinebilanz.de):
+        // - BMF-Schreiben "GoBD" (Rz. 61 & Rz. 77): Belegfunktion & nachvollziehbare Protokollierung statt Formzwang ("Auf die Bezeichnung als Beleg kommt es nicht an").
+        // - BStBK "GoBD"-Praxisleitfaden (https://bstbk.de) & Steuerpraxis (https://onlinebilanz.de):
         //   Maschinell/elektronisch erzeugte Buchungsbelege sind ohne handschriftliche Unterschrift gueltig, wenn Ersteller, Zeitpunkt und
         //   ggf. sachliche Freigabe (Vier-Augen-Prinzip) unveraenderbar im System protokolliert werden (kein Vorsteuerabzug nach § 15 UStG).
         y -= 26;
         page.AddText(
-            "* Maschinell erstellter Buchungsbeleg (GoBD-protokolliert mit Ersteller und Zeitstempel) – ohne handschriftliche Unterschrift gültig,",
+            "* Maschinell erstellter Buchungsbeleg (im System protokolliert in Anlehnung an die GoBD) – ohne handschriftliche Unterschrift",
             8, new PdfPoint(left, y), fontItalic);
         y -= 11;
         page.AddText(
-            "  sofern die sachliche Freigabe im System dokumentiert ist (kein Vorsteuerabzug im Sinne des § 15 UStG).",
+            "  gültig, sofern die sachliche Freigabe dokumentiert ist (kein Vorsteuerabzug im Sinne des § 15 UStG).",
             8, new PdfPoint(left, y), fontItalic);
 
-        // Fußzeile (GoBD-Nachvollziehbarkeit mit lesbarer Archiv-Belegnummer)
+        // Fußzeile ("GoBD"-Nachvollziehbarkeit mit lesbarer Archiv-Belegnummer)
         page.DrawLine(new PdfPoint(left, 65), new PdfPoint(right, 65), 0.5);
         string nrSuffix = string.IsNullOrWhiteSpace(receiptNumber) ? "" : $" • Archiv-Beleg-Nr.: {receiptNumber}";
         page.AddText(

@@ -49,7 +49,6 @@ public class FinTsImportService
             Url = targetUrl,
             UserId = finTsUserId.Trim(),
             Pin = onlineBankingPin,
-            HbciVersion = 300,
             Iban = firstCleanIban,
             Bic = first.Bic,
             Account = firstCleanIban.Length == 22 ? firstCleanIban.Substring(12, 10).TrimStart('0') : ""

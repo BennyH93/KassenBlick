@@ -91,7 +91,7 @@
                         <TextBox x:Name="TxtVereinName" Height="32" Padding="6,4" Text="Mein Verein"/>
                     </StackPanel>
 
-                    <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; GoBD-Protokoll):" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
+                    <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; Änderungsprotokoll):" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
                     <TextBox x:Name="TxtUserName" Height="32" Padding="6,4" Margin="0,0,0,6"/>
 
                     <TextBlock x:Name="LblMasterPassword" Text="Datenbank Master-Passwort (neu vergeben oder bestehendes eingeben):" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>

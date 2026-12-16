@@ -39,6 +39,6 @@ public static class AuditChainService
             expectedPrevHash = item.EntryHash;
         }
 
-        return (true, $"GoBD-Prüfung erfolgreich: Alle {entries.Count} Audit-Einträge sind lückenlos verkettet und unverändert.");
+        return (true, $"Integritätsprüfung erfolgreich: Alle {entries.Count} Audit-Einträge sind lückenlos verkettet und unverändert.");
     }
 }

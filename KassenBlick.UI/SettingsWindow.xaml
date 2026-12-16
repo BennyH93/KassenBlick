@@ -28,7 +28,7 @@
                         <TextBlock Text="Beispiel: vereins-domain.de (damit E-Rechnungen sofort als Einnahme oder Ausgabe erkannt werden)"
                                    FontSize="11" Foreground="#64748B" Margin="0,0,0,10"/>
 
-                        <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; GoBD-Protokoll):" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; Änderungsprotokoll):" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBox x:Name="TxtUserName" Height="32" Padding="6,4" Margin="0,2,0,10"/>
 
                         <TextBlock Text="Aktueller Speicher-Modus:" FontWeight="SemiBold" Foreground="#334155"/>

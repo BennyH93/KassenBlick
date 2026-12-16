@@ -97,7 +97,7 @@
                     <!-- Zeile 2: Ausklappbarer Grunddaten-Korrekturbereich -->
                     <Border x:Name="PanelCoreDataEdit" Grid.Row="2" Visibility="Collapsed" Background="#FFFBEB" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="⚠ Grunddaten-Korrektur (wird vollständig im GoBD-Prüfprotokoll dokumentiert):" FontWeight="Bold" FontSize="11.5" Foreground="#B45309" Margin="0,0,0,6"/>
+                            <TextBlock Text="⚠ Grunddaten-Korrektur (wird vollständig im Änderungs- &amp; Prüfprotokoll dokumentiert):" FontWeight="Bold" FontSize="11.5" Foreground="#B45309" Margin="0,0,0,6"/>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -165,8 +165,8 @@
                 </Grid>
             </Border>
 
-            <!-- Änderungshistorie (GoBD-Protokoll) – Standardmäßig eingeklappt -->
-            <Expander Grid.Row="4" Header="Änderungshistorie (GoBD-Protokoll) anzeigen" IsExpanded="False"
+            <!-- Änderungshistorie (Prüfprotokoll) – Standardmäßig eingeklappt -->
+            <Expander Grid.Row="4" Header="Änderungshistorie (Prüfprotokoll) anzeigen" IsExpanded="False"
                       Background="White" BorderBrush="#E2E8F0" BorderThickness="1" Padding="8">
                 <ListBox x:Name="ListHistory" Height="125" Margin="0,6,0,0" FontSize="11" Foreground="#475569">
                     <ListBox.ItemTemplate>
@@ -181,7 +181,7 @@
         <!-- Fußzeile mit Aktionen -->
         <Grid Grid.Row="2" Margin="0,12,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                <Button x:Name="BtnLockGoBD" Content="GoBD festschreiben" Height="34" Padding="14,0" Background="#1E293B" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnLockGoBD_Click"/>
+                <Button x:Name="BtnLockBuchung" Content="Buchung festschreiben" Height="34" Padding="14,0" Background="#1E293B" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnLockBuchung_Click"/>
                 <Button x:Name="BtnUnlockEdit" Content="Nachträglich bearbeiten" Height="34" Padding="14,0" Background="#F59E0B" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockEdit_Click"/>
                 <Button x:Name="BtnUnlockCoreData" Content="Grunddaten korrigieren" Height="34" Padding="12,0" Margin="8,0,0,0" Visibility="Collapsed" Background="#DC2626" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockCoreData_Click"/>
             </StackPanel>

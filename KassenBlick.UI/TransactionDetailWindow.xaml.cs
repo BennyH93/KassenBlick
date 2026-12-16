@@ -88,13 +88,14 @@ public partial class TransactionDetailWindow : Window
         BtnAttachFromInbox.IsEnabled = canEdit;
         BtnReplaceAttachment.IsEnabled = canEdit;
 
-        BtnLockGoBD.Visibility = isDraft ? Visibility.Visible : Visibility.Collapsed;
+        BtnLockBuchung.Visibility = isDraft ? Visibility.Visible : Visibility.Collapsed;
         BtnUnlockEdit.Visibility = (!isDraft && !_editModeUnlocked) ? Visibility.Visible : Visibility.Collapsed;
         BtnUnlockCoreData.Visibility = (canEdit && !_coreDataUnlocked) ? Visibility.Visible : Visibility.Collapsed;
         PanelCoreDataEdit.Visibility = _coreDataUnlocked ? Visibility.Visible : Visibility.Collapsed;
 
         TxtStatusBadge.Text = isDraft ? "Entwurf (bearbeitbar)"
-            : _editModeUnlocked ? "GoBD festgeschrieben – Korrekturmodus aktiv" : "GoBD festgeschrieben (geschützt)";
+                        : _editModeUnlocked ? "Buchung festgeschrieben – Korrekturmodus aktiv" : "Buchung festgeschrieben (geschützt)";
+
 
         if (!isDraft)
         {
@@ -111,8 +112,8 @@ public partial class TransactionDetailWindow : Window
             "1. Sicherheitsabfrage – Grunddaten", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
-        if (MessageBox.Show("Letzte Bestätigung: Jede Änderung an Grunddaten wird unveränderbar mit Alt- und Neuwert im GoBD-Prüfprotokoll festgehalten. Fortfahren?",
-            "2. Bestätigung – GoBD-Protokollierung", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
+        if (MessageBox.Show("Letzte Bestätigung: Jede Änderung an Grunddaten wird unveränderbar mit Alt- und Neuwert im Änderungs- & Prüfprotokoll festgehalten. Fortfahren?",
+    "2. Bestätigung – Änderungsprotokollierung", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
             return;
 
         TxtEditPartner.Text = _tx.PartnerName;
@@ -444,7 +445,7 @@ public partial class TransactionDetailWindow : Window
         }
 
         if (changes.Count > 0)
-            AppSession.Repo!.AppendAuditEntry(AppSession.CurrentActor, _coreDataUnlocked ? "Grunddaten-Korrektur (GoBD)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (nach GoBD)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
+            AppSession.Repo.AppendAuditEntry(AppSession.CurrentActor, _editModeUnlocked ? "Grunddaten-Korrektur (festgeschrieben)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (festgeschrieben)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
 
         AppSession.Repo!.SaveTransaction(_tx, AppSession.CurrentActor);
         await AppSession.Sync!.PushAfterSaveAsync();
@@ -452,7 +453,7 @@ public partial class TransactionDetailWindow : Window
         Close();
     }
 
-    private async void BtnLockGoBD_Click(object sender, RoutedEventArgs e)
+    private async void BtnLockBuchung_Click(object sender, RoutedEventArgs e)
     {
         var missing = new List<string>();
         var attachments = AppSession.Repo!.GetAttachmentsForTransaction(_tx.Id);
@@ -464,19 +465,17 @@ public partial class TransactionDetailWindow : Window
         if (missing.Count > 0)
         {
             MessageBox.Show(
-                "Die Buchung kann noch nicht GoBD-festgeschrieben werden. Folgende Pflichtfelder fehlen:\n\n" +
-                string.Join("\n", missing),
-                "Pflichtfelder unvollständig",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+    "Die Buchung kann noch nicht festgeschrieben werden. Folgende Pflichtfelder fehlen:\n\n" +
+    string.Join("\n", missing) +
+    "\n\nBitte ergänze diese Angaben und speichere die Buchung zuerst.",
+    "Festschreibung nicht möglich", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (MessageBox.Show(
-            "Buchung jetzt endgültig GoBD-festschreiben?\n\nDanach sind Änderungen nur noch über eine protokollierte Nachbearbeitung möglich.",
-            "GoBD-Festschreibung bestätigen",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question) != MessageBoxResult.Yes)
+            "Buchung jetzt endgültig festschreiben?\n\nDanach sind Änderungen nur noch über eine protokollierte Nachbearbeitung möglich.",
+            "Festschreibung bestätigen",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
         // Zuerst aktuelle Eingaben speichern, dann festschreiben

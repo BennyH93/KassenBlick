@@ -129,34 +129,9 @@ public partial class KasseRepository
     public void AppendAuditEntry(string actor, string action, string entityType, string entityId, string payloadText)
     {
         using var conn = _db.CreateOpenConnection();
-
-        string prevHash = "GENESIS";
-        using (var lastCmd = conn.CreateCommand())
-        {
-            lastCmd.CommandText = "SELECT EntryHash FROM AuditLog ORDER BY SequenceNumber DESC LIMIT 1;";
-            var res = lastCmd.ExecuteScalar();
-            if (res != null && res != DBNull.Value)
-                prevHash = res.ToString() ?? "GENESIS";
-        }
-
-        string timestampUtc = DateTime.UtcNow.ToString("O");
-        string raw = $"{timestampUtc}|{actor}|{action}|{entityType}|{entityId}|{payloadText}|{prevHash}";
-        string entryHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
-
-        using var insertCmd = conn.CreateCommand();
-        insertCmd.CommandText = """
-            INSERT INTO AuditLog (TimestampUtc, Actor, Action, EntityType, EntityId, DetailsJson, PayloadJson, PreviousHash, EntryHash)
-            VALUES (@ts, @actor, @action, @type, @id, @payload, @payload, @prev, @hash);
-            """;
-        insertCmd.Parameters.AddWithValue("@ts", timestampUtc);
-        insertCmd.Parameters.AddWithValue("@actor", actor);
-        insertCmd.Parameters.AddWithValue("@action", action);
-        insertCmd.Parameters.AddWithValue("@type", entityType);
-        insertCmd.Parameters.AddWithValue("@id", entityId);
-        insertCmd.Parameters.AddWithValue("@payload", payloadText);
-        insertCmd.Parameters.AddWithValue("@prev", prevHash);
-        insertCmd.Parameters.AddWithValue("@hash", entryHash);
-        insertCmd.ExecuteNonQuery();
+        using var tx = conn.BeginTransaction();
+        AppendAuditEntry(conn, tx, actor, action, entityType, entityId, payloadText);
+        tx.Commit();
     }
 
     public void MarkAttachmentReplaced(string attachmentId, string transactionId, string? replacementAttachmentId, string reason, string actor)

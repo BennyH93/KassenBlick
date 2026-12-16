@@ -5,7 +5,7 @@ namespace KassenBlick.Core.Models;
 public enum BookingStatus
 {
     Draft = 0,      // Offen / in Bearbeitung (darf noch editiert werden)
-    Locked = 1      // GoBD-festgeschrieben (unveränderbar, Korrekturen nur via Storno/Gegenbuchung)
+    Locked = 1      // festgeschrieben (unveränderbar, Korrekturen nur via Storno/Gegenbuchung)
 }
 
 public class TransactionEntry
@@ -40,7 +40,7 @@ public class TransactionEntry
     public string InternalNotes { get; set; } = "";
     public bool IsEigenbeleg { get; set; } = false;
 
-    // GoBD-Festschreibung & Storno-Verknüpfung
+    // Festschreibung & Storno-Verknüpfung
     public BookingStatus Status { get; set; } = BookingStatus.Draft;
     public DateTime? LockedAt { get; set; }
     public string LockedBy { get; set; } = "";

@@ -46,7 +46,11 @@ public partial class ReceiptCaptureWindow : Window
     private async Task InitializePreviewAndFieldsAsync()
     {
         var fi = new FileInfo(_localSourceFilePath);
-        TxtSourceTitle.Text = fi.Name;
+        string cleanDisplayName = !string.IsNullOrWhiteSpace(_inboxRelativePath)
+            ? Path.GetFileName(_inboxRelativePath)
+            : System.Text.RegularExpressions.Regex.Replace(fi.Name, @"^[0-9a-fA-F]{32}_", "");
+
+        TxtSourceTitle.Text = cleanDisplayName;
         TxtSourceSub.Text = !string.IsNullOrWhiteSpace(_inboxRelativePath)
             ? $"Quelle: Überwachte Ablage ({_inboxRelativePath}) • {fi.Length / 1024.0:N1} KB"
             : $"Quelle: Lokale Datei • {fi.Length / 1024.0:N1} KB";

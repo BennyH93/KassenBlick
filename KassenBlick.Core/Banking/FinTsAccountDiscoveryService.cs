@@ -51,8 +51,7 @@ public class FinTsAccountDiscoveryService
             Url = targetUrl,
             Bic = bank.Bic,
             UserId = userId.Trim(),
-            Pin = pin,
-            HbciVersion = 300
+            Pin = pin
         };
 
         try

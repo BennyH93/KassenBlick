@@ -19,13 +19,13 @@
                        Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,14"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
 
-                <TextBlock x:Name="TxtVersion" Text="Version 1.0.0" FontSize="13" FontWeight="SemiBold"
-                           Foreground="#334155" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                <TextBlock Text="GoBD-konforme Vereins- &amp; Kassenverwaltung" FontSize="12"
-                           Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,10"/>
-                <TextBlock x:Name="TxtVereinInfo" Text="" FontSize="11.5" Foreground="#0F766E"
+				<TextBlock x:Name="TxtVersion" Text="Version 1.0.0" FontSize="13" FontWeight="SemiBold"
+		   Foreground="#334155" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+				<TextBlock Text="Vereins- &amp; Kassenverwaltung mit lückenloser Beleg- &amp; Änderungshistorie&#x0a;(orientiert an den Grundsätzen der GoBD)" FontSize="12"
+                           Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,10"/>
+				<TextBlock x:Name="TxtVereinInfo" Text="" FontSize="11.5" Foreground="#0F766E"
                            FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center"/>
-            </StackPanel>
+			</StackPanel>
 
             <Button Grid.Row="1" Content="Schließen" Width="115" Height="34" HorizontalAlignment="Center"
                     IsDefault="True" IsCancel="True" Background="#1E293B" Foreground="White"

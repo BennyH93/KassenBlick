@@ -297,7 +297,7 @@ public partial class SettingsWindow : Window
             acc.IsActive = false;
             AppSession.Repo.UpsertBankAccount(acc, AppSession.CurrentActor);
             GridAccounts.Items.Refresh();
-            MessageBox.Show("Konto enthält bereits Buchungen (GoBD) und wurde daher auf 'Inaktiv' gesetzt.", "Hinweis");
+            MessageBox.Show("Konto enthält bereits Buchungen (lückenlose Historie) und wurde daher auf 'Inaktiv' gesetzt.", "Hinweis");
         }
         else
         {
