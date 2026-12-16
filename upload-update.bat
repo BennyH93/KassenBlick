@@ -5,10 +5,10 @@ title KassenBlick Release
 :: === MODUS UMSCHALTEN (eine der beiden Zeilen mit :: auskommentieren) ===
 
 :: 1. DEBUG-MODUS: Erhoeht die letzte kleine Ziffer automatisch um +1
-::for /f "delims=" %%i in ('powershell -NoProfile -Command "$path = 'KassenBlick.UI\KassenBlick.UI.csproj'; $content = Get-Content $path -Raw -Encoding UTF8; if ($content -match '<Version>([^<]+)</Version>') { $ver = [version]$matches[1].Trim(); if ($ver.Revision -ge 0) { $newVer = '{0}.{1}.{2}.{3}' -f $ver.Major, $ver.Minor, $ver.Build, ($ver.Revision + 1) } elseif ($ver.Build -ge 0) { $newVer = '{0}.{1}.{2}' -f $ver.Major, $ver.Minor, ($ver.Build + 1) } else { $newVer = '{0}.{1}' -f $ver.Major, ($ver.Minor + 1) }; $content = $content -replace '<Version>[^<]+</Version>', ('<Version>' + $newVer + '</Version>'); Set-Content $path $content -NoNewline -Encoding UTF8; Write-Output $newVer }"') do set ver=%%i
+for /f "delims=" %%i in ('powershell -NoProfile -Command "$path = 'KassenBlick.UI\KassenBlick.UI.csproj'; $content = Get-Content $path -Raw -Encoding UTF8; if ($content -match '<Version>([^<]+)</Version>') { $ver = [version]$matches[1].Trim(); if ($ver.Revision -ge 0) { $newVer = '{0}.{1}.{2}.{3}' -f $ver.Major, $ver.Minor, $ver.Build, ($ver.Revision + 1) } elseif ($ver.Build -ge 0) { $newVer = '{0}.{1}.{2}' -f $ver.Major, $ver.Minor, ($ver.Build + 1) } else { $newVer = '{0}.{1}' -f $ver.Major, ($ver.Minor + 1) }; $content = $content -replace '<Version>[^<]+</Version>', ('<Version>' + $newVer + '</Version>'); Set-Content $path $content -NoNewline -Encoding UTF8; Write-Output $newVer }"') do set ver=%%i
 
 :: 2. RELEASE-MODUS: Uebernimmt die grosse Version unveraendert aus der .csproj
-for /f "delims=" %%i in ('powershell -NoProfile -Command "$path = 'KassenBlick.UI\KassenBlick.UI.csproj'; $content = Get-Content $path -Raw -Encoding UTF8; if ($content -match '<Version>([^<]+)</Version>') { Write-Output $matches[1].Trim() }"') do set ver=%%i
+::for /f "delims=" %%i in ('powershell -NoProfile -Command "$path = 'KassenBlick.UI\KassenBlick.UI.csproj'; $content = Get-Content $path -Raw -Encoding UTF8; if ($content -match '<Version>([^<]+)</Version>') { Write-Output $matches[1].Trim() }"') do set ver=%%i
 
 :: ========================================================================
 
