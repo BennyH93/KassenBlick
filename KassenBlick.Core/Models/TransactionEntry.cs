@@ -12,6 +12,10 @@ public class TransactionEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string BankAccountId { get; set; } = "";
+    public decimal RunningBalance { get; set; }
+    public string ExpenseDisplay => Amount < 0 ? $"{Math.Abs(Amount):N2} €" : "";
+    public string IncomeDisplay => Amount > 0 ? $"{Amount:N2} €" : "";
+
 
     // Eindeutige Bank-Referenz (verhindert doppelte Imports bei FinTS & CSV)
     public string ExternalTransactionHash { get; set; } = "";
@@ -81,9 +85,9 @@ public class TransactionEntry
         }
     }
 
-    // Beleg-Symbol für die Status-Spalte (Dokument vorhanden, Eigenbeleg oder kein Beleg)
+    // Beleg-Symbol für die Status-Spalte (Dokument vorhanden, Eigenbeleg oder leer)
     public string ReceiptStatusIcon =>
-        HasActiveAttachment ? "📄" : (IsEigenbeleg ? "📝" : "—");
+        HasActiveAttachment ? "📄" : (IsEigenbeleg ? "📝" : "");
 
     // Kombinierter Tooltip für die Status-Spalte (Dokument | Abgelegt)
     public string StatusTooltip

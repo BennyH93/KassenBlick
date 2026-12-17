@@ -216,7 +216,31 @@ public partial class MainWindow : Window
     {
         if (_selectedAccount == null) return;
         string? query = string.IsNullOrWhiteSpace(TxtSearch.Text) ? null : TxtSearch.Text;
-        var list = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, query);
+
+        // Alle Buchungen des Kontos chronologisch absteigend laden, um den laufenden Saldo exakt vom CurrentBalance rückwärts zu berechnen
+        var allAccountTx = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null)
+            .OrderByDescending(t => t.BookingDate)
+            .ThenByDescending(t => t.CreatedAt)
+            .ToList();
+
+        decimal running = _selectedAccount.CurrentBalance;
+        foreach (var tx in allAccountTx)
+        {
+            tx.RunningBalance = running;
+            running -= tx.Amount;
+        }
+
+        // Danach Such- und Jahresfilter anwenden (RunningBalance bleibt dabei exakt erhalten!)
+        var list = string.IsNullOrWhiteSpace(query)
+            ? allAccountTx
+            : AppSession.Repo!.SearchTransactions(_selectedAccount.Id, query);
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var balanceMap = allAccountTx.ToDictionary(t => t.Id, t => t.RunningBalance);
+            foreach (var tx in list)
+                if (balanceMap.TryGetValue(tx.Id, out decimal rb)) tx.RunningBalance = rb;
+        }
 
         if (CmbYears.SelectedItem is int selectedYear)
         {

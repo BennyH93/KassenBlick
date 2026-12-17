@@ -59,6 +59,21 @@ public static class InteractiveHtmlReportBuilder
             .OrderBy(r => r.isTransfer || r.isDonation).ThenBy(r => r.name).ToList();
 
         var accNames = accounts.ToDictionary(a => a.Id, a => a.DisplayName);
+        var runningByTxId = new Dictionary<string, decimal>();
+        var nrByTxId = new Dictionary<string, int>();
+        foreach (var acc in accounts)
+        {
+            decimal afterYearDelta = allTransactionsBeforeYearEnd.Where(t => t.BankAccountId == acc.Id && t.BookingDate.Year > year).Sum(t => t.Amount);
+            var accTx = yearTransactions.Where(t => t.BankAccountId == acc.Id).OrderBy(t => t.BookingDate).ThenBy(t => t.CreatedAt).ToList();
+            decimal run = (acc.CurrentBalance - afterYearDelta) - accTx.Sum(t => t.Amount);
+            for (int i = 0; i < accTx.Count; i++)
+            {
+                run += accTx[i].Amount;
+                runningByTxId[accTx[i].Id] = run;
+                nrByTxId[accTx[i].Id] = i + 1;
+            }
+        }
+
         var journalRows = yearTransactions.Select(tx =>
         {
             var links = txBelegLinks.TryGetValue(tx.Id, out var f) ? f : new List<string>();
@@ -71,6 +86,7 @@ public static class InteractiveHtmlReportBuilder
 
             return new
             {
+                nr = nrByTxId.TryGetValue(tx.Id, out int nIdx) ? nIdx : 0,
                 date = tx.BookingDate.ToString("dd.MM.yyyy"),
                 account = accNames.TryGetValue(tx.BankAccountId, out var n) ? n : "",
                 partner = tx.PartnerName,
@@ -79,6 +95,7 @@ public static class InteractiveHtmlReportBuilder
                 cat = tx.CategoryName,
                 invNo = tx.InvoiceNumber,
                 amount = tx.Amount,
+                saldo = runningByTxId.TryGetValue(tx.Id, out decimal rb) ? rb : 0m,
                 belege = belegInfos
             };
         }).ToList();
@@ -171,6 +188,8 @@ public static class InteractiveHtmlReportBuilder
     #cardJournal { page-break-before: always; break-before: page; page: portraitJournal; margin-top:10px; }
     #cardJournal table { min-width:0; font-size:10px; }
     tr { break-inside: avoid; page-break-inside: avoid; }
+    .wrap { max-width: 100% !important; width: 100% !important; margin: 0 !important; }
+    #cardJournal { page-break-before: always; break-before: page; page: portraitJournal; margin-top: 0; border: none !important; padding: 0 !important; }
   }
 </style>
 
@@ -201,25 +220,41 @@ public static class InteractiveHtmlReportBuilder
       <div class="chart" id="chartBox"></div>
     </div>
   </div>
-  <div class="card" id="cardJournal">
+    <div class="card" id="cardJournal">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-      <h2 style="border:none;margin:0;padding:0;">📑 Buchungen &amp; Belege (__YEAR__)</h2>
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;">
+        <h2 style="border:none;margin:0;padding:0;">📑 Buchungen &amp; Belege (__YEAR__)</h2>
+        <select id="selAccount" onchange="onAccountFilterChanged()" style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;font-weight:700;background:#f8fafc;color:#0f172a;"></select>
+      </div>
       <input type="text" id="txtFilter" class="search no-print" placeholder="🔍 Suchen (Empfänger, B0001, Zweck...)" oninput="renderJournal()"/>
     </div>
     <div class="col-toggles no-print">
       <span style="font-size:11.5px;color:#64748b;font-weight:600;">Spalten:</span>
-      <button type="button" class="active" data-col="c-acc" onclick="toggleCol(this)">Konto</button>
+      <button type="button" id="btnColAcc" data-col="c-acc" onclick="toggleCol(this)">Konto</button>
       <button type="button" class="active" data-col="c-purpose" onclick="toggleCol(this)">Zweck</button>
       <button type="button" class="active" data-col="c-cat" onclick="toggleCol(this)">Kategorie</button>
       <button type="button" class="active" data-col="c-beleg" onclick="toggleCol(this)">Belege</button>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th class="c-date">Datum</th><th class="c-acc">Konto</th><th class="c-partner">Empfänger / Partner</th><th class="c-purpose">Verwendungszweck</th><th class="c-cat">Kategorie</th><th class="num c-amount">Betrag</th><th class="c-beleg">Belege</th></tr></thead><tbody id="tbJournal"></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th class="c-nr">Nr.</th><th class="c-date">Datum</th><th class="c-acc">Konto</th><th class="c-partner">Empfänger / Partner</th><th class="c-purpose">Verwendungszweck</th><th class="c-cat">Kategorie</th><th class="num c-out">Ausgaben</th><th class="num c-in">Einnahmen</th><th class="num c-saldo">Saldo</th><th class="c-beleg">Belege</th></tr></thead><tbody id="tbJournal"></tbody></table></div>
   </div>
 </div>
 <script>
 const DATA = __JSON__;
 const fmt = v => v.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
-const hiddenCols = new Set();
+const hiddenCols = new Set(['c-acc']);
+function initAccountDropdown() {
+  const sel = document.getElementById('selAccount');
+  const opts = DATA.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
+  sel.innerHTML = opts + `<option value="__ALL__">Alle Konten anzeigen</option>`;
+  if (DATA.accounts.length === 0) { sel.value = '__ALL__'; hiddenCols.delete('c-acc'); document.getElementById('btnColAcc').classList.add('active'); }
+}
+function onAccountFilterChanged() {
+  const isAll = document.getElementById('selAccount').value === '__ALL__';
+  const btn = document.getElementById('btnColAcc');
+  if (isAll) { hiddenCols.delete('c-acc'); btn.classList.add('active'); }
+  else { hiddenCols.add('c-acc'); btn.classList.remove('active'); }
+  renderJournal();
+}
 function toggleCol(btn) { const cls = btn.getAttribute('data-col'); hiddenCols.has(cls) ? (hiddenCols.delete(cls), btn.classList.add('active')) : (hiddenCols.add(cls), btn.classList.remove('active')); applyColVisibility(); }
 function applyColVisibility() { ['c-acc','c-purpose','c-cat','c-beleg'].forEach(cls => { const show = !hiddenCols.has(cls); document.querySelectorAll('.' + cls).forEach(el => el.style.display = show ? '' : 'none'); }); }
 function render() {
@@ -240,14 +275,19 @@ function render() {
 }
 function renderJournal() {
   const q = (document.getElementById('txtFilter').value || '').toLowerCase();
-  const rows = DATA.journal.filter(r => !q || `${r.date} ${r.account} ${r.partner} ${r.purpose} ${r.cat} ${r.dept} ${r.invNo||''} ${(r.belege||[]).map(b=>b.belegId+' '+b.fileName).join(' ')}`.toLowerCase().includes(q));
+  const selAcc = document.getElementById('selAccount').value;
+  const rows = DATA.journal.filter(r => (selAcc === '__ALL__' || r.account === selAcc) && (!q || `#${String(r.nr).padStart(3,'0')} ${r.date} ${r.account} ${r.partner} ${r.purpose} ${r.cat} ${r.dept} ${r.invNo||''} ${(r.belege||[]).map(b=>b.belegId+' '+b.fileName).join(' ')}`.toLowerCase().includes(q)));
   document.getElementById('tbJournal').innerHTML = rows.map(r => {
     const links = (r.belege && r.belege.length) ? r.belege.map(b => `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank">${b.belegId ? `<span class="beleg-id">${b.belegId}</span>` : ''}${b.fileName}</a>`).join('<br>') : '—';
     const inv = r.invNo ? `<div style="font-size:11px;color:#64748b;">Re-Nr.: ${r.invNo}</div>` : '';
-    return `<tr><td class="c-date">${r.date}</td><td class="c-acc">${r.account}</td><td class="c-partner">${r.partner}</td><td class="c-purpose">${r.purpose}${inv}</td><td class="c-cat">${r.cat}</td><td class="num c-amount ${r.amount>=0?'pos':'neg'}">${fmt(r.amount)}</td><td class="c-beleg">${links}</td></tr>`;
+    const outStr = r.amount < 0 ? fmt(Math.abs(r.amount)) : '';
+    const inStr = r.amount > 0 ? fmt(r.amount) : '';
+    return `<tr><td class="c-nr" style="color:#64748b;font-family:Consolas,monospace;">#${String(r.nr).padStart(3,'0')}</td><td class="c-date">${r.date}</td><td class="c-acc">${r.account}</td><td class="c-partner">${r.partner}</td><td class="c-purpose">${r.purpose}${inv}</td><td class="c-cat">${r.cat}</td><td class="num c-out neg">${outStr}</td><td class="num c-in pos">${inStr}</td><td class="num c-saldo" style="font-weight:700;color:#0f172a;">${fmt(r.saldo)}</td><td class="c-beleg">${links}</td></tr>`;
   }).join('');
   applyColVisibility();
 }
+
+initAccountDropdown();
 render();
 </script>
 </body>

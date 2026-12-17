@@ -80,16 +80,42 @@ public partial class KasseRepository
 
         if (!string.IsNullOrWhiteSpace(fullTextQuery))
         {
-            cmd.CommandText = """
-                SELECT t.*,
-                       EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
-                FROM Transactions t
-                INNER JOIN SearchIndex s ON t.Id = s.TransactionId
-                WHERE SearchIndex MATCH $Query
-                  AND ($AccountId IS NULL OR t.BankAccountId = $AccountId)
-                ORDER BY t.BookingDate DESC;
-                """;
-            cmd.Parameters.AddWithValue("$Query", fullTextQuery.Trim() + "*");
+            string raw = fullTextQuery.Trim();
+            var tokens = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(t => $"\"{t.Replace("\"", "\"\"")}\"*");
+            string ftsQuery = string.Join(" ", tokens);
+
+            bool isNumeric = decimal.TryParse(raw.Replace("€", "").Trim(), NumberStyles.Any, CultureInfo.GetCultureInfo("de-DE"), out decimal parsedAmount)
+                          || decimal.TryParse(raw.Replace("€", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out parsedAmount);
+
+            if (isNumeric)
+            {
+                cmd.CommandText = """
+                    SELECT t.*,
+                           EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
+                    FROM Transactions t
+                    WHERE ($AccountId IS NULL OR t.BankAccountId = $AccountId)
+                      AND (
+                            t.Id IN (SELECT TransactionId FROM SearchIndex WHERE SearchIndex MATCH $Query)
+                            OR ABS(ABS(t.Amount) - ABS($AmountVal)) < 0.005
+                          )
+                    ORDER BY t.BookingDate DESC;
+                    """;
+                cmd.Parameters.AddWithValue("$AmountVal", (double)parsedAmount);
+            }
+            else
+            {
+                cmd.CommandText = """
+                    SELECT t.*,
+                           EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
+                    FROM Transactions t
+                    WHERE ($AccountId IS NULL OR t.BankAccountId = $AccountId)
+                      AND t.Id IN (SELECT TransactionId FROM SearchIndex WHERE SearchIndex MATCH $Query)
+                    ORDER BY t.BookingDate DESC;
+                    """;
+            }
+
+            cmd.Parameters.AddWithValue("$Query", ftsQuery);
         }
         else
         {

@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using KassenBlick.Core.Database;
 using KassenBlick.Core.Models;
@@ -26,12 +27,11 @@ public class AuditExportService
 
     public async Task ExportKassenprueferZipAsync(string targetZipPath, string vereinName, int year, string? accountId = null)
     {
-        // Alle Konten laden, damit im Kassenbuch der Kontoname steht und kein Konto übersehen wird
-        var accountsById = _repo.GetAllBankAccountsIncludingInactive()
-            .ToDictionary(a => a.Id, a => a.DisplayName);
+        var allAccounts = _repo.GetAllBankAccountsIncludingInactive();
+        var accountsById = allAccounts.ToDictionary(a => a.Id, a => a.DisplayName);
 
-        // Immer ALLE Konten des Jahres exportieren (nicht nur das gerade angeklickte Konto)
-        var transactions = _repo.SearchTransactions(null)
+        var allTx = _repo.SearchTransactions(null);
+        var transactions = allTx
             .Where(t => t.BookingDate.Year == year)
             .OrderBy(t => t.BookingDate)
             .ThenBy(t => t.CreatedAt)
@@ -45,7 +45,7 @@ public class AuditExportService
 
         using var zip = ZipFile.Open(targetZipPath, ZipArchiveMode.Create);
 
-        // 1. Gesamt-Kassenbuch aller Konten als UTF-8-BOM CSV (direkt in Excel öffnungsfähig)
+        // 1. Gesamt-Kassenbuch aller Konten als UTF-8-BOM CSV im Unterordner Pruefdaten_und_Logs/
         var csv = new StringBuilder();
         csv.AppendLine("Konto;Archiv_Beleg_Nr;Rechnungs_Nr;Datum;Valuta;Betrag_EUR;Partner;Verwendungszweck;Bereich;Sphaere;Kategorie;Freigegeben_Durch;Status;Belege_Aktiv;Belege_Archiviert_Ersetzt");
 
@@ -54,21 +54,26 @@ public class AuditExportService
         var missingFilesLog = new List<string>();
         var usedZipPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var txZipLinks = new Dictionary<string, List<string>>();
+        var belegMap = new Dictionary<string, string>();
 
         foreach (var tx in transactions)
         {
             string accountName = accountsById.TryGetValue(tx.BankAccountId, out var acc) ? acc : tx.BankAccountId;
             var atts = _repo.GetAttachmentsForTransaction(tx.Id);
 
-            // Fortlaufende Archiv-Belegnummer (z.B. B0001) aus dem aktiven Dateinamen extrahieren
             var activeAtts = atts.Where(a => a.Status == AttachmentStatus.Active).ToList();
-            string archiveBelegNrs = string.Join(" | ", activeAtts
-                .Select(a => System.Text.RegularExpressions.Regex.Match(Path.GetFileName(a.RelativeFilePath), @"\bB\d{4,}\b").Value)
+            var distinctBelegNrs = activeAtts
+                .Select(a => Regex.Match(Path.GetFileName(a.RelativeFilePath), @"\bB\d{4,}\b").Value)
                 .Where(v => !string.IsNullOrEmpty(v))
-                .Distinct());
+                .Distinct()
+                .ToList();
+
+            belegMap[tx.Id] = string.Join(",", distinctBelegNrs);
+            string archiveBelegNrs = string.Join(" | ", distinctBelegNrs);
 
             string activeFiles = string.Join(" | ", activeAtts.Select(a => Path.GetFileName(a.RelativeFilePath)));
-            string archivedFiles = string.Join(" | ", atts.Where(a => a.Status == AttachmentStatus.Replaced).Select(a => $"{Path.GetFileName(a.RelativeFilePath)} (Ersetzt: {a.ReplacementReason})"));
+            string archivedFiles = string.Join(" | ", atts.Where(a => a.Status == AttachmentStatus.Replaced)
+                .Select(a => $"{Path.GetFileName(a.RelativeFilePath)} (Ersetzt: {a.ReplacementReason})"));
 
             csv.AppendLine(string.Join(";",
                 EscapeCsv(accountName),
@@ -106,14 +111,16 @@ public class AuditExportService
                         using var entryStream = entry.Open();
                         await entryStream.WriteAsync(bytes);
 
-                        if (att.Status == AttachmentStatus.Active) exportedActiveFiles++;
                         if (att.Status == AttachmentStatus.Active)
                         {
                             exportedActiveFiles++;
                             if (!txZipLinks.ContainsKey(tx.Id)) txZipLinks[tx.Id] = new List<string>();
                             txZipLinks[tx.Id].Add(zipEntryPath);
                         }
-                        else exportedReplacedFiles++;
+                        else
+                        {
+                            exportedReplacedFiles++;
+                        }
                     }
                     else
                     {
@@ -127,9 +134,9 @@ public class AuditExportService
             }
         }
 
-        await WriteTextEntryAsync(zip, $"Kassenbuch_{year}_Alle_Konten.csv", csv.ToString());
+        await WriteTextEntryAsync(zip, $"Pruefdaten_und_Logs/Kassenbuch_{year}_Alle_Konten.csv", csv.ToString());
 
-        // 3. Kassenprüfer-Freundliches Änderungs- & Prüfprotokoll als CSV
+        // 3. Kassenprüfer-Freundliches Änderungs- & Prüfprotokoll als CSV im Unterordner
         var auditCsv = new StringBuilder();
         auditCsv.AppendLine("Nr;Zeitpunkt;Benutzer;Vorgang;Beschreibung;Pruef_Hash");
         foreach (var log in auditLogs)
@@ -144,61 +151,84 @@ public class AuditExportService
                 EscapeCsv(FormatCleanDetails(log.DetailsJson)),
                 shortHash));
         }
-        await WriteTextEntryAsync(zip, "Aenderungsprotokoll.csv", auditCsv.ToString());
-
-        // 4. Übersichts- & Prüfbericht für den Kassenprüfer (ohne technischen JSON-Ballast)
+        await WriteTextEntryAsync(zip, "Pruefdaten_und_Logs/Aenderungsprotokoll.csv", auditCsv.ToString());
+        // 4a. Kompakte Übersicht für Kassenprüfer (Punkt 1 & 2 im Hauptverzeichnis des ZIPs)
         decimal einnahmen = transactions.Where(t => t.Amount > 0 && !t.Sphere.StartsWith("Geldtransfer", StringComparison.OrdinalIgnoreCase)).Sum(t => t.Amount);
         decimal ausgaben = transactions.Where(t => t.Amount < 0 && !t.Sphere.StartsWith("Geldtransfer", StringComparison.OrdinalIgnoreCase)).Sum(t => t.Amount);
         decimal umbuchungen = transactions.Where(t => t.Sphere.StartsWith("Geldtransfer", StringComparison.OrdinalIgnoreCase)).Sum(t => Math.Abs(t.Amount));
 
-        var report = new StringBuilder();
-        report.AppendLine($"==========================================================================");
-        report.AppendLine($"  KASSENPRÜFBERICHT – {vereinName.ToUpperInvariant()} (JAHR {year})");
-        report.AppendLine($"==========================================================================");
-        report.AppendLine($"Erstellt am:            {DateTime.Now:dd.MM.yyyy HH:mm:ss} Uhr");
-        report.AppendLine($"Daten-Integrität:       {(chainCheck.IsValid ? "BESTANDEN" : "AUFFÄLLIG")} ({chainCheck.Message})");
-        report.AppendLine();
-        report.AppendLine($"1. FINANZ-ÜBERSICHT (ALLE KONTEN, JAHR {year})");
-        report.AppendLine($"   Anzahl Buchungen:             {transactions.Count}");
-        report.AppendLine($"   Einnahmen (ohne Umbuchung):   {einnahmen,12:N2} EUR");
-        report.AppendLine($"   Ausgaben (ohne Umbuchung):    {ausgaben,12:N2} EUR");
-        report.AppendLine($"   Jahres-Saldo:                 {(einnahmen + ausgaben),12:N2} EUR");
-        report.AppendLine($"   Interne Umbuchungen (neutral):{umbuchungen,12:N2} EUR");
-        report.AppendLine();
-        report.AppendLine($"2. ENTHALTENE BELEGE & DATEIEN IM ARCHIV");
-        report.AppendLine($"   Aktive Original-Belege:       {exportedActiveFiles} Datei(en) im Ordner 'Belege_Aktiv/'");
-        report.AppendLine($"   Ersetzte Beleg-Versionen:     {exportedReplacedFiles} Datei(en) im Ordner 'Belege_Archiviert_Ersetzt/'");
-        report.AppendLine($"   Gesamt-Kassenbuch (Excel):    Kassenbuch_{year}_Alle_Konten.csv");
-        report.AppendLine($"   Änderungsprotokoll (Excel):   Aenderungsprotokoll.csv");
+        var overviewReport = new StringBuilder();
+        overviewReport.AppendLine($"==========================================================================");
+        overviewReport.AppendLine($"  KASSENPRÜFBERICHT – {vereinName.ToUpperInvariant()} (JAHR {year})");
+        overviewReport.AppendLine($"==========================================================================");
+        overviewReport.AppendLine($"Erstellt am:            {DateTime.Now:dd.MM.yyyy HH:mm:ss} Uhr");
+        overviewReport.AppendLine($"Daten-Integrität:       {(chainCheck.IsValid ? "BESTANDEN" : "AUFFÄLLIG")} ({chainCheck.Message})");
+        overviewReport.AppendLine();
+        overviewReport.AppendLine($"1. FINANZ-ÜBERSICHT (ALLE KONTEN, JAHR {year})");
+        overviewReport.AppendLine($"   Anzahl Buchungen:             {transactions.Count}");
+        overviewReport.AppendLine($"   Einnahmen (ohne Umbuchung):   {einnahmen,12:N2} EUR");
+        overviewReport.AppendLine($"   Ausgaben (ohne Umbuchung):    {ausgaben,12:N2} EUR");
+        overviewReport.AppendLine($"   Jahres-Saldo:                 {(einnahmen + ausgaben),12:N2} EUR");
+        overviewReport.AppendLine($"   Interne Umbuchungen (neutral):{umbuchungen,12:N2} EUR");
+        overviewReport.AppendLine();
+        overviewReport.AppendLine($"2. ENTHALTENE BELEGE & DATEIEN IM ARCHIV");
+        overviewReport.AppendLine($"   Interaktiver Kassenbericht:   Kassenbericht_{year}_Interaktiv.html");
+        overviewReport.AppendLine($"   Prüflisten pro Konto (PDF):   Pruefliste_<Konto>_{year}.pdf");
+        overviewReport.AppendLine($"   Aktive Original-Belege:       {exportedActiveFiles} Datei(en) im Ordner 'Belege_Aktiv/'");
+        overviewReport.AppendLine($"   Ersetzte Beleg-Versionen:     {exportedReplacedFiles} Datei(en) im Ordner 'Belege_Archiviert_Ersetzt/'");
+        overviewReport.AppendLine($"   Prüfdaten & Protokolle:       Ordner 'Pruefdaten_und_Logs/' (CSV & Änderungslog)");
 
         if (missingFilesLog.Count > 0)
         {
-            report.AppendLine();
-            report.AppendLine($"   HINWEIS ZU NICHT GEFUNDENEN DATEIEN ({missingFilesLog.Count}):");
+            overviewReport.AppendLine();
+            overviewReport.AppendLine($"   HINWEIS ZU NICHT GEFUNDENEN DATEIEN ({missingFilesLog.Count}):");
             foreach (var m in missingFilesLog)
-                report.AppendLine($"   - {m}");
+                overviewReport.AppendLine($"   - {m}");
         }
 
-        report.AppendLine();
-        report.AppendLine($"3. CHRONOLOGISCHES ÄNDERUNGSPROTOKOLL ({auditLogs.Count} EINTRÄGE)");
-        report.AppendLine($"--------------------------------------------------------------------------");
+        await WriteTextEntryAsync(zip, "Pruefbericht_Uebersicht.txt", overviewReport.ToString());
+
+        // 4b. Technisches Änderungsprotokoll (Punkt 3 im Unterordner Pruefdaten_und_Logs/)
+        var logReport = new StringBuilder();
+        logReport.AppendLine($"==========================================================================");
+        logReport.AppendLine($"  CHRONOLOGISCHES ÄNDERUNGSPROTOKOLL – {vereinName.ToUpperInvariant()} ({auditLogs.Count} EINTRÄGE)");
+        logReport.AppendLine($"==========================================================================");
+        logReport.AppendLine($"Daten-Integrität: {(chainCheck.IsValid ? "BESTANDEN" : "AUFFÄLLIG")} ({chainCheck.Message})");
+        logReport.AppendLine($"--------------------------------------------------------------------------");
         foreach (var log in auditLogs)
         {
             string localTime = log.TimestampUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss");
             string actionLabel = FormatActionLabel(log.Action);
             string cleanDetails = FormatCleanDetails(log.DetailsJson);
-            report.AppendLine($"#{log.SequenceNumber:D4} | {localTime} | {log.Actor,-18} | {actionLabel,-26} | {cleanDetails}");
+            logReport.AppendLine($"#{log.SequenceNumber:D4} | {localTime} | {log.Actor,-18} | {actionLabel,-26} | {cleanDetails}");
         }
+        await WriteTextEntryAsync(zip, "Pruefdaten_und_Logs/Pruefbericht_log.txt", logReport.ToString());
+
+        // 5. Interaktiver HTML-Kassenbericht im Hauptverzeichnis
         string htmlReport = InteractiveHtmlReportBuilder.BuildReportHtml(
             vereinName,
             year,
-            _repo.GetAllBankAccountsIncludingInactive(),
+            allAccounts,
             transactions,
-            _repo.SearchTransactions(null),
+            allTx,
             txZipLinks);
         await WriteTextEntryAsync(zip, $"Kassenbericht_{year}_Interaktiv.html", htmlReport);
 
-        await WriteTextEntryAsync(zip, "Pruefbericht_Uebersicht.txt", report.ToString());
+        // 6. Pro Konto eine A4-Prüf-PDF (Einnahmen, Ausgaben + Beleg OK & fortlaufende Liste) ins Hauptverzeichnis
+        foreach (var acc in allAccounts)
+        {
+            var accYearTx = transactions.Where(t => t.BankAccountId == acc.Id).ToList();
+            decimal afterDelta = allTx.Where(t => t.BankAccountId == acc.Id && t.BookingDate.Year > year).Sum(t => t.Amount);
+            decimal yearDelta = accYearTx.Sum(t => t.Amount);
+            decimal endBal = acc.CurrentBalance - afterDelta;
+            decimal startBal = endBal - yearDelta;
+
+            byte[] pdfBytes = AuditPdfBuilder.BuildAccountAuditPdf(vereinName, acc, year, startBal, endBal, accYearTx, belegMap);
+            string safeAccName = string.Concat(acc.DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            var pdfEntry = zip.CreateEntry($"Pruefliste_{safeAccName}_{year}.pdf");
+            using var pdfStream = pdfEntry.Open();
+            await pdfStream.WriteAsync(pdfBytes);
+        }
     }
 
     private static string GetUniqueZipPath(string desiredPath, HashSet<string> usedPaths)

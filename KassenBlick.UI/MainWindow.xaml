@@ -27,15 +27,14 @@
         <Menu Grid.Row="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,2" FontSize="12.5">
             <MenuItem Header="_Datei">
                 <MenuItem Header="Speichern / Jetzt synchronisieren" InputGestureText="Strg+S" Click="MenuFileSync_Click"/>
+                <Separator/>
+                <MenuItem Header="CSV-Import (für aktuelles Konto)..." Click="BtnImportCsv_Click"/>
+                <MenuItem Header="Export ZIP (Kassenprüfung)" Click="BtnExportAudit_Click"/>
+                <Separator/>
                 <MenuItem Header="Master-Passwort ändern..." Click="MenuFileChangeMasterPassword_Click"/>
                 <MenuItem Header="App-PIN ändern (7-Tage-Login)..." Click="MenuFileChangeAppPin_Click"/>
                 <Separator/>
                 <MenuItem Header="Einstellungen..." Click="BtnOpenSettings_Click"/>
-            </MenuItem>
-
-            <MenuItem Header="_Bearbeiten">
-                <MenuItem Header="CSV-Import (für aktuelles Konto)..." Click="BtnImportCsv_Click"/>
-                <MenuItem Header="Export ZIP (Kassenprüfung)..." Click="BtnExportAudit_Click"/>
             </MenuItem>
 
             <MenuItem x:Name="MenuAnsicht" Header="_Ansicht" Visibility="Collapsed">
@@ -69,55 +68,70 @@
             </Grid>
         </Border>
 
-        <!-- Zeile 2: Konto-Filter, Jahr, Kontostand, + Buchung & Suche -->
+        <!-- Zeile 2: Konto-Filter (dynamisch), Jahr, Kontostand, + Buchung & Suche -->
         <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="18,0">
             <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Konto:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="CmbAccounts" Width="450" Height="42" SelectionChanged="CmbAccounts_SelectionChanged">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel ToolTip="{Binding SyncModeLabel}">
-                                    <TextBlock Text="{Binding DisplayNameWithIcon}" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A"/>
-                                    <TextBlock Text="{Binding OfficialBankLabel}" FontStyle="Italic" FontSize="10.5" Foreground="#64748B"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="170" MaxWidth="420"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                    <!-- Jahres-Filter + Übergangszeit (±1 Monat) -->
-                    <TextBlock Text="Jahr:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="14,0,6,0"/>
-                    <ComboBox x:Name="CmbYears" Width="76" Height="32" FontWeight="Bold" SelectionChanged="CmbYears_SelectionChanged"/>
-                        <CheckBox x:Name="ChkTransitionPeriod" Content="Übergangszeit (±1 Mon.)" VerticalAlignment="Center" Margin="8,0,0,0"
+                <TextBlock Grid.Column="0" Text="Konto:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
+
+                <ComboBox x:Name="CmbAccounts" Grid.Column="1" Height="42" VerticalAlignment="Center"
+                          HorizontalAlignment="Stretch" SelectionChanged="CmbAccounts_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel ToolTip="{Binding SyncModeLabel}">
+                                <TextBlock Text="{Binding DisplayNameWithIcon}" FontWeight="Bold" FontSize="12.5" Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding OfficialBankLabel}" FontStyle="Italic" FontSize="10.5" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Jahres-Filter + Übergangszeit (±1 Monat) -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Text="Jahr:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CmbYears" Width="78" Height="32" FontWeight="Bold" SelectionChanged="CmbYears_SelectionChanged"/>
+                    <CheckBox x:Name="ChkTransitionPeriod" Content="Übergangszeit (±1 Mon.)" VerticalAlignment="Center" Margin="8,0,0,0"
                               FontSize="12" Foreground="#475569" ToolTip="Zeigt zusätzlich Dezember des Vorjahres und Januar des Folgejahres an"
                               Checked="ChkTransitionPeriod_Changed" Unchecked="ChkTransitionPeriod_Changed"/>
-
-                    <!-- Kontostand oben -->
-                    <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Height="32" Padding="12,0" Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBox x:Name="TxtAccountBalance" Style="{StaticResource SelectableText}" Text="Saldo: 0,00 EUR" FontWeight="Bold" FontSize="14" Foreground="#0F172A" VerticalAlignment="Center"/>
-                    </Border>
-
-                    <!-- + Buchung -->
-                    <Button x:Name="BtnNewManualBooking" Content="+ Buchung" Height="34" Padding="14,0" Margin="12,0,0,0"
-                            Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0"
-                            Visibility="Collapsed" ToolTip="Neue Einnahme oder Ausgabe (inkl. Beleg/Quittung) erfassen"
-                            Click="BtnNewManualBooking_Click"/>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Grid Width="230" Height="32">
+                <!-- Kontostand oben -->
+                <Border Grid.Column="3" Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Height="32" Padding="10,0" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBox x:Name="TxtAccountBalance" Style="{StaticResource SelectableText}" Text="Saldo: 0,00 EUR" FontWeight="Bold" FontSize="13.5" Foreground="#0F172A" VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- + Buchung -->
+                <Button x:Name="BtnNewManualBooking" Grid.Column="4" Content="+ Buchung" Height="34" Padding="12,0" Margin="10,0,0,0"
+                        Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0"
+                        Visibility="Collapsed" ToolTip="Neue Einnahme oder Ausgabe (inkl. Beleg/Quittung) erfassen"
+                        Click="BtnNewManualBooking_Click"/>
+
+                <!-- Volltext- & Betragssuche -->
+                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Grid MinWidth="160" Width="210" Height="32">
                         <TextBox x:Name="TxtSearch" Height="32" Padding="8,5,26,5"
-                                 ToolTip="Volltextsuche über Partner, Verwendungszweck, PDF-Text &amp; E-Mails (Strg+F | Esc = Löschen)"
+                                 ToolTip="Volltext- &amp; Betragssuche (Strg+F | Esc = Löschen)"
                                  TextChanged="TxtSearch_TextChanged" KeyUp="TxtSearch_KeyUp"/>
                         <Button x:Name="BtnClearSearch" Content="✕" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center"
                                 Margin="0,0,4,0" Background="Transparent" BorderThickness="0" Foreground="#64748B" FontWeight="Bold"
                                 Cursor="Hand" Visibility="Collapsed" ToolTip="Suche löschen (Esc)" Click="BtnClearSearch_Click"/>
                     </Grid>
-                    <Button Content="Suchen" Width="68" Height="32" Margin="6,0,10,0" Click="BtnSearch_Click"/>
-                    <Button x:Name="BtnToggleDetails" Content="Details ▶" Height="32" Padding="12,0"
-                            Background="#F1F5F9" BorderBrush="#CBD5E1" FontWeight="SemiBold"
-                            ToolTip="Detail- &amp; Belegbereich rechts ein- oder ausblenden" Click="BtnToggleDetails_Click"/>
+                    <Button Content="Suchen" Width="64" Height="32" Margin="6,0,8,0" Click="BtnSearch_Click"/>
                 </StackPanel>
+
+                <!-- Details ein-/ausblenden -->
+                <Button x:Name="BtnToggleDetails" Grid.Column="6" Content="Details ▶" Height="32" Padding="10,0"
+                        Background="#F1F5F9" BorderBrush="#CBD5E1" FontWeight="SemiBold"
+                        ToolTip="Detail- &amp; Belegbereich rechts ein- oder ausblenden" Click="BtnToggleDetails_Click"/>
             </Grid>
         </Border>
 
@@ -131,50 +145,70 @@
 
             <!-- Linke Spalte: Buchungsliste -->
             <Border Grid.Column="0" Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10">
-                <DataGrid x:Name="GridTransactions" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
-                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F1F5F9"
-                          SelectionChanged="GridTransactions_SelectionChanged" AllowDrop="True" Drop="GridTransactions_Drop"
-                          RowBackground="White" AlternatingRowBackground="#F8FAFC"
+                <DataGrid x:Name="GridTransactions"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          SelectionMode="Single"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#F1F5F9"
+                          Background="White"
+                          BorderThickness="0"
+                          RowHeaderWidth="0"
+                          FontSize="12.5"
+                          SelectionChanged="GridTransactions_SelectionChanged"
                           MouseDoubleClick="GridTransactions_MouseDoubleClick">
                     <DataGrid.Resources>
+                        
                         <Style x:Key="WrapTextStyle" TargetType="TextBlock">
                             <Setter Property="TextWrapping" Value="Wrap"/>
                             <Setter Property="Padding" Value="4,5"/>
                             <Setter Property="VerticalAlignment" Value="Center"/>
                         </Style>
-                        <Style x:Key="AmountTextStyle" TargetType="TextBlock">
+                        <Style x:Key="ExpenseTextStyle" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Right"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Padding" Value="4,5,10,5"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="Foreground" Value="#DC2626"/>
+                        </Style>
+                        <Style x:Key="IncomeTextStyle" TargetType="TextBlock">
                             <Setter Property="HorizontalAlignment" Value="Right"/>
                             <Setter Property="VerticalAlignment" Value="Center"/>
                             <Setter Property="Padding" Value="4,5,10,5"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                             <Setter Property="Foreground" Value="#059669"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsExpense}" Value="True">
-                                    <Setter Property="Foreground" Value="#DC2626"/>
-                                </DataTrigger>
-                            </Style.Triggers>
+                        </Style>
+                        <Style x:Key="BalanceTextStyle" TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Right"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Padding" Value="4,5,10,5"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="Foreground" Value="#0F172A"/>
                         </Style>
                     </DataGrid.Resources>
 
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Datum" Binding="{Binding BookingDate, StringFormat=dd.MM.yyyy}" Width="88" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Empfänger / Auftraggeber" Binding="{Binding PartnerName}" Width="190" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Verwendungszweck" Binding="{Binding Purpose}" Width="*" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Bereich" Binding="{Binding Department}" Width="125" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Kategorie" Binding="{Binding CategoryName}" Width="140" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Betrag" Binding="{Binding Amount, StringFormat={}{0:N2} €}" Width="105" ElementStyle="{StaticResource AmountTextStyle}"/>
-                        <!-- Spalte 7: Status (Beleg-Symbol | Abgelegt-Haken) -->
+                        <DataGridTextColumn Header="Datum" Binding="{Binding BookingDate, StringFormat=dd.MM.yyyy}" Width="88" MinWidth="85" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <DataGridTextColumn Header="Empfänger / Auftraggeber" Binding="{Binding PartnerName}" Width="190" MinWidth="140" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <DataGridTextColumn Header="Verwendungszweck" Binding="{Binding Purpose}" Width="*" MinWidth="230" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <DataGridTextColumn Header="Bereich" Binding="{Binding Department}" Width="120" MinWidth="95" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <DataGridTextColumn Header="Kategorie" Binding="{Binding CategoryName}" Width="135" MinWidth="105" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <DataGridTextColumn Header="Ausgaben" Binding="{Binding ExpenseDisplay}" Width="98" MinWidth="90" ElementStyle="{StaticResource ExpenseTextStyle}"/>
+                        <DataGridTextColumn Header="Einnahmen" Binding="{Binding IncomeDisplay}" Width="98" MinWidth="90" ElementStyle="{StaticResource IncomeTextStyle}"/>
+                        <DataGridTextColumn Header="Saldo" Binding="{Binding RunningBalance, StringFormat={}{0:N2} €}" Width="108" MinWidth="98" ElementStyle="{StaticResource BalanceTextStyle}"/>
+
+                        <!-- Spalte: Status (Beleg-Symbol | Abgelegt-Haken) -->
                         <DataGridTemplateColumn Header="Status" Width="88">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                 ToolTip="{Binding StatusTooltip}">
-                                        <!-- Symbol für Beleg/Dokument -->
-                                        <TextBlock Text="{Binding ReceiptStatusIcon}" FontSize="13.5" VerticalAlignment="Center"/>
-                                        <!-- Trennstrich -->
+                                        <TextBlock Text="{Binding ReceiptStatusIcon}" FontSize="13.5" VerticalAlignment="Center" MinWidth="18" TextAlignment="Center"/>
                                         <TextBlock Text=" | " Foreground="#CBD5E1" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
-                                        <!-- Haken für abgelegt / festgeschrieben -->
-                                        <TextBlock Text="{Binding FiledCheckmark}" Foreground="#059669" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding FiledCheckmark}" Foreground="#059669" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center" MinWidth="18" TextAlignment="Center"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
