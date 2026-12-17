@@ -60,14 +60,14 @@
                 </Grid.RowDefinitions>
 
                 <!-- Kontext-Banner (Buchung fest oder Ablage-Modus) -->
-                <Border x:Name="BannerContext" Grid.Row="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
-                    <TextBlock x:Name="TxtContextInfo" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
+                <Border x:Name="BannerContext" Grid.Row="0" Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                    <TextBlock x:Name="TxtContextInfo" Foreground="{DynamicResource ThemeAccentTextBrush}" FontSize="12" TextWrapping="Wrap"/>
                 </Border>
 
                 <!-- Formularfelder -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel>
-                        <!-- Zeile 1: Eingangs-/Belegdatum & Richtung -->
+                        <!-- Zeile 1: Rechnungs-/Belegdatum & Richtung -->
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -75,7 +75,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Eingangs- / Belegdatum:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
+                                <TextBlock Text="Rechnungs- / Belegdatum:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
                                 <DatePicker x:Name="DpDocumentDate" Height="30" SelectedDateChanged="MetaField_Changed"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
@@ -87,7 +87,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- Zeile 2: Partner & Rechnungsnummer -->
+                        <!-- Zeile 2: Partner & Rechnungs- / Beleg-Nr. -->
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.4*"/>
@@ -99,7 +99,7 @@
                                 <TextBox x:Name="TxtPartner" Height="30" Padding="6,4" TextChanged="MetaField_Changed"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Rechnungs-Nr.:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
+                                <TextBlock Text="Rechnungs- / Beleg-Nr.:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
                                 <TextBox x:Name="TxtInvoiceNumber" Height="30" Padding="6,4" TextChanged="MetaField_Changed"/>
                             </StackPanel>
                         </Grid>
@@ -159,7 +159,7 @@
                         <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="8">
                             <StackPanel>
                                 <TextBlock Text="Zielordner &amp; Dateiname im Archiv:" FontSize="11" FontWeight="SemiBold" Foreground="#475569"/>
-                                <TextBlock x:Name="TxtTargetPathPreview" Text="" FontFamily="Consolas" FontSize="11.5" Foreground="#0F766E" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="TxtTargetPathPreview" Text="" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource ThemeAccentTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -176,25 +176,22 @@
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0" Content="Abbrechen" Height="38" Click="BtnCancel_Click"/>
                         <Button Grid.Column="2" Content="✔ Beleg prüfen &amp; an Buchung anhängen" Height="38" Padding="16,0" IsDefault="True"
-                                Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnSaveToFixedTx_Click"/>
+                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnSaveToFixedTx_Click"/>
                     </Grid>
 
-                    <!-- Modus B: Aus überwachter Ablage (Zuordnen oder Vorerfassen) -->
+                    <!-- Modus B: Aus überwachter Ablage oder offenen Belegen -->
                     <StackPanel x:Name="PanelActionsInbox" Visibility="Collapsed">
                         <Button Content="🔗 Einer bestehenden Buchung zuordnen &amp; archivieren..." Height="38" Margin="0,0,0,6"
-                                Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnAssignToTxFromInbox_Click"/>
+                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnAssignToTxFromInbox_Click"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="8"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="⏳ Vorerfassen (offener Beleg)" Height="34" Padding="10,0"
-                                    Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Click="BtnPreCapture_Click"/>
-                            <Button Grid.Column="2" Content="Überspringen ⏭" Height="34" Padding="10,0" Click="BtnSkipInbox_Click"/>
-                            <Button Grid.Column="4" Content="Abbrechen" Height="34" Padding="12,0" Click="BtnCancel_Click"/>
+                            <Button Grid.Column="0" Content="Speichern" Height="34" Padding="14,0"
+                                    Background="{DynamicResource ThemeSaveBrush}" Foreground="{DynamicResource ThemeSoftBgBrush}" FontWeight="SemiBold" Click="BtnPreCapture_Click"/>
+                            <Button Grid.Column="2" Content="Abbrechen" Height="34" Padding="14,0" Click="BtnCancel_Click"/>
                         </Grid>
                     </StackPanel>
                 </StackPanel>

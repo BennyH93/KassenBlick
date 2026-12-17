@@ -40,6 +40,7 @@
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <TextBox x:Name="TxtAmount" Style="{StaticResource SelectableText}" FontSize="22" FontWeight="Bold" HorizontalContentAlignment="Right"/>
                     <TextBlock Text="Buchungsbetrag" FontSize="11" Foreground="#64748B" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="TxtRunningBalanceAfter" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="#334155" HorizontalAlignment="Right" Margin="0,4,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -133,38 +134,23 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Kopfzeile Beleg-Bereich -->
                     <TextBlock Text="Belege * (Doppelklick = Öffnen):" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="BtnAttachFromInbox" Content="📥 Aus Ablage / Offene" Height="26" Padding="10,0" Margin="0,0,6,0"
-                                Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold"
+                                Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}" Foreground="{DynamicResource ThemeAccentTextBrush}" FontWeight="SemiBold"
                                 ToolTip="Beleg aus der überwachten Ablage oder aus vorerfassten offenen Belegen zuordnen" Click="BtnAttachFromInbox_Click"/>
                         <Button x:Name="BtnAttach" Content="+ Datei wählen" Height="26" Padding="10,0" Margin="0,0,6,0" Click="BtnAttach_Click"/>
                         <Button x:Name="BtnRemoveAttachment" Content="Entfernen" Height="26" Padding="10,0" Margin="0,0,6,0"
-                                Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C" FontWeight="SemiBold"
-                                ToolTip="Beleg wieder entfernen (nur bei nicht festgeschriebenen Buchungen möglich)" Click="BtnRemoveAttachment_Click"/>
+                                Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}" Foreground="{DynamicResource ThemeAccentTextBrush}" FontWeight="SemiBold"
+                                ToolTip="Beleg wieder entfernen (nur bei noch nicht abgelegten Buchungen möglich)" Click="BtnRemoveAttachment_Click"/>
                         <Button x:Name="BtnReplaceAttachment" Content="Ersetzen" Height="26" Padding="10,0" Click="BtnReplaceAttachment_Click"/>
                     </StackPanel>
 
                     <!-- Liste der angehängten Belege -->
-                    <ListBox x:Name="ListAttachments" Grid.Row="1" Margin="0,6,0,6" SelectionChanged="ListAttachments_SelectionChanged" MouseDoubleClick="ListAttachments_DoubleClick" DisplayMemberPath="DisplayTitle"/>
-
-                    <!-- Metadaten zum ausgewählten Beleg -->
-                    <Grid Grid.Row="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150"/>
-                            <ColumnDefinition Width="8"/>
-                            <ColumnDefinition Width="260"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <DatePicker x:Name="DpDocDate" Grid.Column="0" Height="28" ToolTip="Rechnungs-/Belegdatum des ausgewählten Belegs" SelectedDateChanged="DocMeta_Changed"/>
-                        <ComboBox x:Name="CmbDocType" Grid.Column="2" Height="28" IsEditable="True" ToolTip="Dokumenttyp des ausgewählten Belegs" LostFocus="DocMeta_Changed" SelectionChanged="DocMeta_Changed"/>
-                        <TextBlock Grid.Column="4" Text="← Datum &amp; Dokumenttyp gehören zum oben markierten Beleg" FontSize="11" Foreground="#64748B" VerticalAlignment="Center"/>
-                    </Grid>
+                    <ListBox x:Name="ListAttachments" Grid.Row="1" Margin="0,6,0,0" MouseDoubleClick="ListAttachments_DoubleClick" DisplayMemberPath="DisplayTitle"/>
                 </Grid>
             </Border>
 
@@ -184,13 +170,13 @@
         <!-- Fußzeile mit Aktionen -->
         <Grid Grid.Row="2" Margin="0,12,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                <Button x:Name="BtnLockBuchung" Content="Buchung festschreiben" Height="34" Padding="14,0" Background="#1E293B" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnLockBuchung_Click"/>
+                <Button x:Name="BtnLockBuchung" Content="Buchung ablegen" Height="34" Padding="14,0" Background="{DynamicResource ThemeHeaderBrush}" FontWeight="SemiBold" BorderThickness="0" Click="BtnLockBuchung_Click"/>
                 <Button x:Name="BtnUnlockEdit" Content="Nachträglich bearbeiten" Height="34" Padding="14,0" Background="#F59E0B" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockEdit_Click"/>
                 <Button x:Name="BtnUnlockCoreData" Content="Grunddaten korrigieren" Height="34" Padding="12,0" Margin="8,0,0,0" Visibility="Collapsed" Background="#DC2626" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnUnlockCoreData_Click"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Schließen" Height="34" Padding="14,0" Margin="0,0,8,0" Click="BtnClose_Click"/>
-                <Button x:Name="BtnSave" Content="Speichern" Height="34" Padding="18,0" Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
+                <Button x:Name="BtnSave" Content="Speichern" Height="34" Padding="18,0" Background="{DynamicResource ThemeSaveBrush}" Foreground="{DynamicResource ThemeSoftBgBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

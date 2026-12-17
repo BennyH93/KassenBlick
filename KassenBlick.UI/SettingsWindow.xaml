@@ -31,11 +31,16 @@
                         <TextBlock Text="Dein Name / Benutzer-Alias (für Begrüßung &amp; Änderungsprotokoll):" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBox x:Name="TxtUserName" Height="32" Padding="6,4" Margin="0,2,0,10"/>
 
+                        <TextBlock Text="Farbschema / Design:" FontWeight="SemiBold" Foreground="#334155"/>
+                        <ComboBox x:Name="CmbColorTheme" Height="32" DisplayMemberPath="DisplayName" Margin="0,2,0,10"
+                                  SelectionChanged="CmbColorTheme_SelectionChanged"/>
+
                         <TextBlock Text="Aktueller Speicher-Modus:" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBox x:Name="TxtStorageSummary" Height="32" Padding="6,4" IsReadOnly="True" Background="#F8FAFC" Margin="0,2,0,10"/>
 
                         <Button Content="Einrichtungs-Assistent erneut öffnen (Cloud / Speicherort wechseln)" Height="34" HorizontalAlignment="Left"
                                 Padding="12,0" Click="BtnOpenSetup_Click"/>
+                        
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -126,7 +131,7 @@
                         <!-- Dateinamen-Vorlage & Live-Vorschau -->
                         <TextBlock Text="Dateinamen-Vorlage für Belege:" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBox x:Name="TxtFileNameTemplate" Height="30" Padding="6,4" Margin="0,2,0,4" TextChanged="UpdatePathPreview"/>
-                        <TextBlock Text="Platzhalter: {Datum}  {Jahr}  {Monat}  {BelegNr} (fortlaufende Beleg-ID mit B, z. B. B0001)  {Partner}  {RechnungsNr}  {Typ}  {Bereich}  {Betrag}"
+                        <TextBlock Text="Platzhalter: {BelegID} (fortlaufende Beleg-ID, z. B. B0001)  {BelegDatum} (Rechnungs-/Belegdatum)  {Jahr}  {Monat}  {Partner}  {RechnungsNr}  {Typ}  {Bereich}  {Betrag}"
                                    FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
                         <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
@@ -142,7 +147,6 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 3: Kategorien & Sphären -->
             <!-- TAB 3: Kategorien & Bereiche -->
             <TabItem Header="3. Kategorien &amp; Bereiche">
                 <Grid Margin="14">
@@ -156,7 +160,8 @@
 
                     <!-- Oben: Kategorien -->
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBox x:Name="TxtNewCatName" Width="260" Height="30" Padding="6,4" ToolTip="Name der neuen Kategorie"/>
+                        <TextBox x:Name="TxtNewCatName" Width="260" Height="30" Padding="6,4"
+                                 ToolTip="Name der neuen Kategorie (Enter = hinzufügen)" KeyDown="TxtNewCatName_KeyDown"/>
                         <ComboBox x:Name="CmbNewCatSphere" Width="220" Height="30" Margin="6,0,0,0">
                             <ComboBoxItem Content="Ideeller Bereich" IsSelected="True"/>
                             <ComboBoxItem Content="Zweckbetrieb"/>
@@ -186,7 +191,8 @@
                     <!-- Unten: Bereiche / Abteilungen mit ID -->
                     <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="Bereiche / Abteilungen:" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="TxtNewDeptName" Width="260" Height="30" Padding="6,4" ToolTip="Name des neuen Bereichs"/>
+                        <TextBox x:Name="TxtNewDeptName" Width="260" Height="30" Padding="6,4"
+                                 ToolTip="Name des neuen Bereichs (Enter = hinzufügen)" KeyDown="TxtNewDeptName_KeyDown"/>
                         <Button Content="+ Bereich" Height="30" Padding="12,0" Margin="8,0,0,0" Background="#0F766E" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnAddDepartment_Click"/>
                     </StackPanel>
 
@@ -259,7 +265,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel>
-                                        
+
                                         <!-- Zeile 1: Symbol + Alias-TextBox + Kontostand + Aktiv + Entfernen -->
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -362,9 +368,9 @@
             <TextBlock x:Name="TxtSaveHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#64748B" FontSize="12" TextWrapping="Wrap"
                        Text="Änderungen werden in der Konfiguration &amp; Datenbank gespeichert."/>
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Content="Abbrechen" Width="100" Height="36" Margin="0,0,8,0" Click="BtnCancel_Click"/>
-                <Button Content="Speichern &amp; Schließen" Width="165" Height="36" IsDefault="True"
-                        Background="#D9000D" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
+                <Button Content="Schließen" Width="100" Height="36" Margin="0,0,8,0" Click="BtnCancel_Click"/>
+                <Button Content="Speichern" Width="120" Height="36"
+                        Background="{DynamicResource ThemeSaveBrush}" Foreground="{DynamicResource ThemeSoftBgBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

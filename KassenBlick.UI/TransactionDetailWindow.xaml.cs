@@ -56,18 +56,29 @@ public partial class TransactionDetailWindow : Window
         TxtAmount.Foreground = _tx.Amount < 0
             ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC2626"))
             : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#059669"));
+        if (FindName("TxtRunningBalanceAfter") is TextBlock lblBalanceAfter)
+            lblBalanceAfter.Text = $"Kontostand danach: {_tx.RunningBalance:N2} €";
 
-        CmbDepartments.ItemsSource = AppSession.Config.Departments;
+        var deptList = new List<string> { "" };
+        deptList.AddRange(AppSession.Config.Departments);
+        CmbDepartments.ItemsSource = deptList;
         CmbDepartments.SelectedItem = string.IsNullOrWhiteSpace(_tx.Department) ? "" : _tx.Department;
-        CmbCategories.ItemsSource = AppSession.Config.Categories.Where(c => c.IsActive || c.Id == _tx.CategoryId).ToList();
-        CmbCategories.SelectedItem = AppSession.Config.Categories.FirstOrDefault(c => c.Id == _tx.CategoryId);
+
+        var catList = new List<BookingCategory>
+        {
+            new() { Id = "", Name = "", Sphere = "" }
+        };
+        catList.AddRange(AppSession.Config.Categories.Where(c => c.IsActive || c.Id == _tx.CategoryId));
+        CmbCategories.ItemsSource = catList;
+        CmbCategories.SelectedItem = string.IsNullOrWhiteSpace(_tx.CategoryId)
+            ? catList[0]
+            : catList.FirstOrDefault(c => c.Id == _tx.CategoryId) ?? catList[0];
 
         TxtApprovedBy.Text = _tx.ApprovedBy;
 
         string detectedBankInv = KassenBlick.Core.Documents.DocumentTextExtractor.DetectInvoiceNumber($"{_tx.Purpose} {_tx.CustomerRef} {_tx.EndToEndId}");
         TxtInvoiceNumber.Text = !string.IsNullOrWhiteSpace(_tx.InvoiceNumber) ? _tx.InvoiceNumber : detectedBankInv;
 
-        CmbDocType.ItemsSource = AppSession.Config.DocumentTypes;
         TxtNotes.Text = _tx.InternalNotes;
     }
 
@@ -80,8 +91,6 @@ public partial class TransactionDetailWindow : Window
         CmbCategories.IsEnabled = canEdit;
         TxtApprovedBy.IsEnabled = canEdit;
         TxtInvoiceNumber.IsEnabled = canEdit;
-        DpDocDate.IsEnabled = canEdit && ListAttachments.SelectedItem != null;
-        CmbDocType.IsEnabled = canEdit && ListAttachments.SelectedItem != null;
         TxtNotes.IsEnabled = canEdit;
         BtnSave.IsEnabled = canEdit;
         BtnAttach.IsEnabled = canEdit;
@@ -95,7 +104,7 @@ public partial class TransactionDetailWindow : Window
         PanelCoreDataEdit.Visibility = _coreDataUnlocked ? Visibility.Visible : Visibility.Collapsed;
 
         TxtStatusBadge.Text = isDraft ? "Entwurf (bearbeitbar)"
-                        : _editModeUnlocked ? "Buchung festgeschrieben – Korrekturmodus aktiv" : "Buchung festgeschrieben (geschützt)";
+                        : _editModeUnlocked ? "Buchung abgelegt – Korrekturmodus aktiv" : "Buchung abgelegt (geschützt)";
 
         if (!isDraft)
         {
@@ -103,7 +112,6 @@ public partial class TransactionDetailWindow : Window
             TxtStatusBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166534"));
         }
     }
-
     private void BtnUnlockEdit_Click(object sender, RoutedEventArgs e) { _editModeUnlocked = true; UpdateLockState(); }
 
     private void BtnUnlockCoreData_Click(object sender, RoutedEventArgs e)
@@ -113,7 +121,7 @@ public partial class TransactionDetailWindow : Window
             return;
 
         if (MessageBox.Show("Letzte Bestätigung: Jede Änderung an Grunddaten wird unveränderbar mit Alt- und Neuwert im Änderungs- & Prüfprotokoll festgehalten. Fortfahren?",
-    "2. Bestätigung – Änderungsprotokollierung", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
+            "2. Bestätigung – Änderungsprotokollierung", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
             return;
 
         TxtEditPartner.Text = _tx.PartnerName;
@@ -123,11 +131,11 @@ public partial class TransactionDetailWindow : Window
         _coreDataUnlocked = true;
         UpdateLockState();
     }
+
     private void BtnRawLog_Click(object sender, RoutedEventArgs e)
     {
         string raw = _tx.RawBankData?.Trim() ?? "";
 
-        // Falls noch kein 3-zeiliger Verfahren-Header enthalten ist (z. B. FinTS oder manuelle Buchung) -> voranstellen
         if (!raw.StartsWith("Import-Verfahren:", StringComparison.OrdinalIgnoreCase))
         {
             var acc = AppSession.Repo?.GetAllBankAccountsIncludingInactive().FirstOrDefault(a => a.Id == _tx.BankAccountId);
@@ -174,6 +182,7 @@ public partial class TransactionDetailWindow : Window
         var dlg = new OpenFileDialog { Filter = "Belege & E-Mails|*.pdf;*.eml;*.jpg;*.jpeg;*.png;*.xml|Alle Dateien|*.*" };
         if (dlg.ShowDialog() == true) await AttachFileAsync(dlg.FileName);
     }
+
     private async void BtnAttachFromInbox_Click(object sender, RoutedEventArgs e)
     {
         if (!BtnAttachFromInbox.IsEnabled) return;
@@ -210,12 +219,10 @@ public partial class TransactionDetailWindow : Window
 
             var tabs = new TabControl();
 
-            // Tab 1: Überwachte Ablage
             var inboxItems = inboxFiles.Select(f => new { RelativePath = f, FileName = Path.GetFileName(f) }).ToList();
             var lbInbox = new ListBox { ItemsSource = inboxItems, DisplayMemberPath = "FileName", SelectedIndex = inboxItems.Count > 0 ? 0 : -1 };
             tabs.Items.Add(new TabItem { Header = $"📥 Neue Belege in Ablage ({inboxFiles.Count})", Content = lbInbox });
 
-            // Tab 2: Vorerfasste offene Belege
             var lbOpen = new ListBox { ItemsSource = openAttachments, DisplayMemberPath = "DisplayTitle", SelectedIndex = openAttachments.Count > 0 ? 0 : -1 };
             tabs.Items.Add(new TabItem { Header = $"⏳ Vorerfasste offene Belege ({openAttachments.Count})", Content = lbOpen });
 
@@ -223,7 +230,6 @@ public partial class TransactionDetailWindow : Window
 
             Grid.SetRow(tabs, 0);
             root.Children.Add(tabs);
-
             var btnBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             var btnCancel = new Button { Content = "Abbrechen", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
             var btnOk = new Button { Content = "Auswählen & Zuordnen", Height = 34, Padding = new Thickness(16, 0, 16, 0), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")), Foreground = Brushes.White, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0), IsDefault = true };
@@ -276,7 +282,6 @@ public partial class TransactionDetailWindow : Window
         }
     }
 
-
     private async void Window_Drop(object sender, DragEventArgs e)
     {
         if (!BtnAttach.IsEnabled || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
@@ -290,7 +295,6 @@ public partial class TransactionDetailWindow : Window
             var dlg = new ReceiptCaptureWindow(filePath, fixedTransaction: _tx) { Owner = this };
             if (dlg.ShowDialog() != true || !dlg.WasArchived) return;
 
-            // Falls es eine E-Mail (.eml) mit PDF-Anhängen war: Anhänge optional direkt mit erfassen
             var extracted = KassenBlick.Core.Documents.DocumentTextExtractor.AnalyzeFile(filePath);
             foreach (var embedded in extracted.EmbeddedAttachments)
             {
@@ -314,28 +318,6 @@ public partial class TransactionDetailWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(ex.Message, "Hinweis beim Beleg-Anhängen", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    private void ReconcileExtractedDocumentData(KassenBlick.Core.Documents.ExtractedDocumentInfo doc, string fileName)
-    {
-        string currentInv = TxtInvoiceNumber.Text.Trim();
-        var conflicts = new List<string>();
-
-        if (!string.IsNullOrWhiteSpace(doc.DetectedInvoiceNumber))
-        {
-            if (string.IsNullOrWhiteSpace(currentInv)) TxtInvoiceNumber.Text = doc.DetectedInvoiceNumber;
-            else if (!string.Equals(currentInv, doc.DetectedInvoiceNumber, StringComparison.OrdinalIgnoreCase))
-                conflicts.Add($"• Rechnungs-Nr.:  Buchung = '{currentInv}'  vs.  Beleg = '{doc.DetectedInvoiceNumber}'");
-        }
-        if (doc.DetectedAmount.HasValue && Math.Abs(Math.Abs(_tx.Amount) - doc.DetectedAmount.Value) >= 0.01m)
-            conflicts.Add($"• Betrag:  Buchung = {Math.Abs(_tx.Amount):N2} €  vs.  Beleg = {doc.DetectedAmount.Value:N2} €");
-
-        if (conflicts.Count > 0 && MessageBox.Show(
-            $"Abweichung zwischen Buchung und Beleg '{fileName}':\n\n{string.Join("\n", conflicts)}\n\n• JA = Werte aus BELEG übernehmen\n• NEIN = Werte der BUCHUNG beibehalten",
-            "Beleg-Abgleich", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-        {
-            if (!string.IsNullOrWhiteSpace(doc.DetectedInvoiceNumber)) TxtInvoiceNumber.Text = doc.DetectedInvoiceNumber;
         }
     }
 
@@ -378,7 +360,6 @@ public partial class TransactionDetailWindow : Window
         HasChanges = true;
         RefreshAttachmentsAndHistory();
     }
-
     private async void BtnReplaceAttachment_Click(object sender, RoutedEventArgs e)
     {
         if (ListAttachments.SelectedItem is not ReceiptAttachment selected || selected.IsReplaced)
@@ -404,44 +385,6 @@ public partial class TransactionDetailWindow : Window
         await AppSession.Sync!.PushAfterSaveAsync();
         HasChanges = true;
         RefreshAttachmentsAndHistory();
-    }
-    private bool _suppressDocMetaEvents;
-
-    private void ListAttachments_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        _suppressDocMetaEvents = true;
-        if (ListAttachments.SelectedItem is ReceiptAttachment att)
-        {
-            DpDocDate.SelectedDate = att.DocumentDate;
-            CmbDocType.Text = att.DocumentType;
-            bool canEdit = _tx.Status == BookingStatus.Draft || _editModeUnlocked;
-            DpDocDate.IsEnabled = canEdit && !att.IsReplaced;
-            CmbDocType.IsEnabled = canEdit && !att.IsReplaced;
-        }
-        else
-        {
-            DpDocDate.SelectedDate = null;
-            CmbDocType.Text = "";
-            DpDocDate.IsEnabled = false;
-            CmbDocType.IsEnabled = false;
-        }
-        _suppressDocMetaEvents = false;
-    }
-
-    private void DocMeta_Changed(object? sender, EventArgs e)
-    {
-        if (_suppressDocMetaEvents || ListAttachments.SelectedItem is not ReceiptAttachment att || att.IsReplaced)
-            return;
-
-        string newType = string.IsNullOrWhiteSpace(CmbDocType.Text) ? att.DocumentType : CmbDocType.Text.Trim();
-        DateTime? newDate = DpDocDate.SelectedDate;
-        if (att.DocumentType == newType && att.DocumentDate == newDate) return;
-
-        att.DocumentType = newType;
-        att.DocumentDate = newDate;
-        AppSession.Repo!.UpdateAttachmentMetadata(att.Id, newType, newDate, AppSession.CurrentActor);
-        ListAttachments.Items.Refresh();
-        HasChanges = true;
     }
 
     private async void ListAttachments_DoubleClick(object sender, MouseButtonEventArgs e)
@@ -470,15 +413,26 @@ public partial class TransactionDetailWindow : Window
         var changes = new List<string>();
         string oldCat = _tx.CategoryName, oldApproved = _tx.ApprovedBy, oldNotes = _tx.InternalNotes, oldInv = _tx.InvoiceNumber;
 
-        if (oldInv != _tx.InvoiceNumber) changes.Add($"Rechnungs-Nr.: '{oldInv}' -> '{_tx.InvoiceNumber}'");
+        if (CmbCategories.SelectedItem is BookingCategory cat && !string.IsNullOrWhiteSpace(cat.Id))
+        {
+            _tx.CategoryId = cat.Id;
+            _tx.Sphere = cat.Sphere;
+            _tx.CategoryName = cat.Name;
+        }
+        else
+        {
+            _tx.CategoryId = "";
+            _tx.Sphere = "";
+            _tx.CategoryName = "";
+        }
 
-        if (CmbCategories.SelectedItem is BookingCategory cat) { _tx.CategoryId = cat.Id; _tx.Sphere = cat.Sphere; _tx.CategoryName = cat.Name; }
         _tx.ApprovedBy = TxtApprovedBy.Text.Trim();
         _tx.InternalNotes = TxtNotes.Text.Trim();
         _tx.InvoiceNumber = TxtInvoiceNumber.Text.Trim();
 
         string oldDept = _tx.Department;
         if (CmbDepartments.SelectedItem is string dept) _tx.Department = dept;
+        if (oldInv != _tx.InvoiceNumber) changes.Add($"Rechnungs-Nr.: '{oldInv}' -> '{_tx.InvoiceNumber}'");
         if (oldDept != _tx.Department) changes.Add($"Bereich: '{oldDept}' -> '{_tx.Department}'");
         if (oldCat != _tx.CategoryName) changes.Add($"Kategorie: '{oldCat}' -> '{_tx.CategoryName}'");
         if (oldApproved != _tx.ApprovedBy) changes.Add($"Freigabe: '{oldApproved}' -> '{_tx.ApprovedBy}'");
@@ -502,7 +456,7 @@ public partial class TransactionDetailWindow : Window
         }
 
         if (changes.Count > 0)
-            AppSession.Repo.AppendAuditEntry(AppSession.CurrentActor, _editModeUnlocked ? "Grunddaten-Korrektur (festgeschrieben)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (festgeschrieben)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
+            AppSession.Repo.AppendAuditEntry(AppSession.CurrentActor, _editModeUnlocked ? "Grunddaten-Korrektur (abgelegt)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (abgelegt)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
 
         AppSession.Repo!.SaveTransaction(_tx, AppSession.CurrentActor);
         await AppSession.Sync!.PushAfterSaveAsync();
@@ -517,25 +471,24 @@ public partial class TransactionDetailWindow : Window
         if (!attachments.Any(a => !a.IsReplaced)) missing.Add("• Mindestens 1 aktiver Beleg");
         if (string.IsNullOrWhiteSpace(TxtApprovedBy.Text)) missing.Add("• Freigegeben durch (Name / Funktion)");
         if (CmbDepartments.SelectedItem == null || string.IsNullOrWhiteSpace(CmbDepartments.SelectedItem.ToString())) missing.Add("• Bereich");
-        if (CmbCategories.SelectedItem == null) missing.Add("• Kategorie");
+        if (CmbCategories.SelectedItem is not BookingCategory cat || string.IsNullOrWhiteSpace(cat.Id)) missing.Add("• Kategorie");
 
         if (missing.Count > 0)
         {
             MessageBox.Show(
-    "Die Buchung kann noch nicht festgeschrieben werden. Folgende Pflichtfelder fehlen:\n\n" +
-    string.Join("\n", missing) +
-    "\n\nBitte ergänze diese Angaben und speichere die Buchung zuerst.",
-    "Festschreibung nicht möglich", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Die Buchung kann noch nicht abgelegt werden. Folgende Pflichtfelder fehlen:\n\n" +
+                string.Join("\n", missing) +
+                "\n\nBitte ergänze diese Angaben zuerst.",
+                "Ablegen nicht möglich", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (MessageBox.Show(
-            "Buchung jetzt endgültig festschreiben?\n\nDanach sind Änderungen nur noch über eine protokollierte Nachbearbeitung möglich.",
-            "Festschreibung bestätigen",
+            "Buchung jetzt endgültig ablegen?\n\nDanach sind Änderungen nur noch über eine protokollierte Nachbearbeitung möglich.",
+            "Ablegen bestätigen",
             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        // Zuerst aktuelle Eingaben speichern, dann festschreiben
         BtnSave_Click(sender, e);
         AppSession.Repo.LockTransactionGoBD(_tx.Id, AppSession.CurrentActor);
         _tx.Status = BookingStatus.Locked;

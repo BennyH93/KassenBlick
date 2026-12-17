@@ -304,19 +304,19 @@ public partial class KasseRepository
 
         return new ReceiptAttachment
         {
-            Id = r.GetString(0),
-            TransactionId = r.GetString(1),
-            RelativeFilePath = r.GetString(2),
-            OriginalFileName = r.GetString(3),
-            DocumentType = r.GetString(4),
-            FileSha256Hash = r.GetString(5),
-            FileSizeBytes = r.GetInt64(6),
-            ExtractedFullText = r.GetString(7),
-            Status = (AttachmentStatus)r.GetInt32(8),
-            ReplacedByAttachmentId = r.GetString(9),
-            ReplacementReason = r.GetString(10),
-            UploadedAt = DateTime.Parse(r.GetString(11)),
-            UploadedBy = r.GetString(12)
+            Id = r.IsDBNull(0) ? "" : r.GetString(0),
+            TransactionId = r.IsDBNull(1) ? "" : r.GetString(1),
+            RelativeFilePath = r.IsDBNull(2) ? "" : r.GetString(2),
+            OriginalFileName = r.IsDBNull(3) ? "" : r.GetString(3),
+            DocumentType = r.IsDBNull(4) ? "" : r.GetString(4),
+            FileSha256Hash = r.IsDBNull(5) ? "" : r.GetString(5),
+            FileSizeBytes = r.IsDBNull(6) ? 0L : r.GetInt64(6),
+            ExtractedFullText = r.IsDBNull(7) ? "" : r.GetString(7),
+            Status = r.IsDBNull(8) ? AttachmentStatus.Active : (AttachmentStatus)r.GetInt32(8),
+            ReplacedByAttachmentId = r.IsDBNull(9) ? "" : r.GetString(9),
+            ReplacementReason = r.IsDBNull(10) ? "" : r.GetString(10),
+            UploadedAt = r.IsDBNull(11) ? DateTime.UtcNow : DateTime.Parse(r.GetString(11)),
+            UploadedBy = r.IsDBNull(12) ? "" : r.GetString(12)
         };
     }
 }

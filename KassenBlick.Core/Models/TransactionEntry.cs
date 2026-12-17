@@ -64,10 +64,11 @@ public class TransactionEntry
     public bool HasActiveAttachment { get; set; }
 
     public bool IsFiled =>
-        (HasActiveAttachment || IsEigenbeleg) &&
-        !string.IsNullOrWhiteSpace(ApprovedBy) &&
-        !string.IsNullOrWhiteSpace(Department) &&
-        !string.IsNullOrWhiteSpace(CategoryId);
+    Status == BookingStatus.Locked &&
+    (HasActiveAttachment || IsEigenbeleg) &&
+    !string.IsNullOrWhiteSpace(ApprovedBy) &&
+    !string.IsNullOrWhiteSpace(Department) &&
+    !string.IsNullOrWhiteSpace(CategoryId);
 
     public string FiledCheckmark => IsFiled ? "✔" : "";
 
@@ -75,12 +76,13 @@ public class TransactionEntry
     {
         get
         {
-            if (IsFiled) return "Vollständig abgelegt (Beleg, Freigabe, Bereich & Kategorie vorhanden)";
+            if (IsFiled) return "Vollständig abgelegt & festgeschrieben (Beleg, Freigabe, Bereich & Kategorie vorhanden)";
             var missing = new System.Collections.Generic.List<string>();
             if (!HasActiveAttachment && !IsEigenbeleg) missing.Add("Beleg");
             if (string.IsNullOrWhiteSpace(ApprovedBy)) missing.Add("Freigabe");
             if (string.IsNullOrWhiteSpace(Department)) missing.Add("Bereich");
             if (string.IsNullOrWhiteSpace(CategoryId)) missing.Add("Kategorie");
+            if (Status != BookingStatus.Locked) missing.Add("Festschreibung");
             return "Noch offen – fehlt: " + string.Join(", ", missing);
         }
     }

@@ -43,8 +43,19 @@ public partial class ReceiptCaptureWindow : Window
         _editingAttachment = editingAttachment;
 
         CmbDocType.ItemsSource = AppSession.Config.DocumentTypes;
-        CmbDepartment.ItemsSource = AppSession.Config.Departments;
-        CmbCategory.ItemsSource = AppSession.Config.Categories.Where(c => c.IsActive).ToList();
+        CmbDocType.ItemsSource = AppSession.Config.DocumentTypes;
+
+        var deptOptions = new System.Collections.Generic.List<string> { "" };
+        deptOptions.AddRange(AppSession.Config.Departments);
+        CmbDepartment.ItemsSource = deptOptions;
+
+        var catOptions = new System.Collections.Generic.List<BookingCategory>
+        {
+            new() { Id = "", Name = "", Sphere = "" }
+        };
+        catOptions.AddRange(AppSession.Config.Categories.Where(c => c.IsActive));
+        CmbCategory.ItemsSource = catOptions;
+        CmbCategory.SelectedIndex = 0;
 
         Loaded += async (_, _) => await InitializePreviewAndFieldsAsync();
     }

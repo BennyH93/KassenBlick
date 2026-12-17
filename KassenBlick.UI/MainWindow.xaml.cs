@@ -115,9 +115,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BtnToggleDetails_Click(object sender, RoutedEventArgs e)
+    private int _activeSideTabIndex; // 0 = Schnell-Übersicht, 1 = Offene Belege
+    private Point _dragStartPoint;
+
+    private void SetDetailsPanelOpen(bool open)
     {
-        if (_isDetailsOpen)
+        if (!open)
         {
             if (ColDetails.ActualWidth >= 260)
                 _savedDetailsWidth = ColDetails.ActualWidth;
@@ -140,7 +143,43 @@ public partial class MainWindow : Window
             BtnToggleDetails.Content = "Details ▶";
             _isDetailsOpen = true;
         }
+        UpdateSideTabVisuals();
     }
+
+    private void SwitchSideTab(int tabIndex)
+    {
+        _activeSideTabIndex = tabIndex;
+        ViewTabDetails.Visibility = tabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ViewTabOpenReceipts.Visibility = tabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (!_isDetailsOpen)
+            SetDetailsPanelOpen(true);
+        else
+            UpdateSideTabVisuals();
+    }
+
+    private void UpdateSideTabVisuals()
+    {
+        var activeBg = (Brush)(Application.Current.TryFindResource("ThemePrimaryBrush") ?? Brushes.Navy);
+        var activeFg = (Brush)(Application.Current.TryFindResource("ThemePrimaryForegroundBrush") ?? Brushes.White);
+        var inactiveBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0"));
+        var inactiveFg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#334155"));
+
+        bool tab0Active = _isDetailsOpen && _activeSideTabIndex == 0;
+        bool tab1Active = _isDetailsOpen && _activeSideTabIndex == 1;
+
+        TabLipDetails.Background = tab0Active ? activeBg : inactiveBg;
+        TabLipDetails.Foreground = tab0Active ? activeFg : inactiveFg;
+
+        TabLipOpenReceipts.Background = tab1Active ? activeBg : inactiveBg;
+        TabLipOpenReceipts.Foreground = tab1Active ? activeFg : inactiveFg;
+    }
+
+
+    private void BtnToggleDetails_Click(object sender, RoutedEventArgs e) => SetDetailsPanelOpen(!_isDetailsOpen);
+    private void TabLipDetails_Click(object sender, RoutedEventArgs e) => SwitchSideTab(0);
+    private void TabLipOpenReceipts_Click(object sender, RoutedEventArgs e) => SwitchSideTab(1);
+
+
 
     private void ReloadAccounts()
     {
@@ -337,10 +376,172 @@ public partial class MainWindow : Window
         foreach (string file in (string[])e.Data.GetData(DataFormats.FileDrop)) await AttachFileAsync(file);
     }
 
+    private void ListSideOpenReceipts_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(null);
+    }
+
+    private void ListSideOpenReceipts_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        Point pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        if (ListSideOpenReceipts.SelectedItem is ReceiptAttachment att)
+        {
+            var data = new DataObject(typeof(ReceiptAttachment), att);
+            DragDrop.DoDragDrop(ListSideOpenReceipts, data, DragDropEffects.Move);
+        }
+    }
+
+    private async void ListSideOpenReceipts_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ListSideOpenReceipts.SelectedItem is ReceiptAttachment att)
+            await EditOpenAttachmentAsync(att);
+    }
+
+    private static TransactionEntry? FindTransactionUnderMouse(DataGrid grid, DragEventArgs e)
+    {
+        DependencyObject? dep = e.OriginalSource as DependencyObject;
+        while (dep != null && dep is not DataGridRow)
+            dep = VisualTreeHelper.GetParent(dep);
+        return (dep as DataGridRow)?.Item as TransactionEntry;
+    }
+
+    private void GridTransactions_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(typeof(ReceiptAttachment)))
+        {
+            var rowTx = FindTransactionUnderMouse(GridTransactions, e);
+            if (rowTx != null && rowTx.Status == BookingStatus.Draft)
+            {
+                GridTransactions.SelectedItem = rowTx;
+                e.Effects = DragDropEffects.Move;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+            }
+            e.Handled = true;
+        }
+        else if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private async void BtnSideEditOpenReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (ListSideOpenReceipts.SelectedItem is ReceiptAttachment att)
+            await EditOpenAttachmentAsync(att);
+    }
+
+    private async Task EditOpenAttachmentAsync(ReceiptAttachment att)
+    {
+        if (AppSession.Storage == null) return;
+        await AppSession.RefreshStorageTokenIfNeededAsync();
+        byte[] data = await AppSession.Storage.ReadFileBytesAsync(att.RelativeFilePath);
+        string tmp = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}_{Path.GetFileName(att.RelativeFilePath)}");
+        try
+        {
+            await File.WriteAllBytesAsync(tmp, data);
+            var editDlg = new ReceiptCaptureWindow(tmp, fixedTransaction: null, inboxRelativePath: null, editingAttachment: att) { Owner = this };
+            if (editDlg.ShowDialog() == true && editDlg.WasArchived)
+            {
+                await RefreshReceiptCountersAsync();
+                ReloadTransactions();
+            }
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
+    }
+
+    private async void BtnSideAssignOpenReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (ListSideOpenReceipts.SelectedItem is not ReceiptAttachment att) return;
+        if (_selectedTransaction == null)
+        {
+            MessageBox.Show("Bitte zuerst links eine Buchung anklicken.", "Keine Buchung ausgewählt");
+            return;
+        }
+        await AssignAttachmentToTransactionInteractiveAsync(att, _selectedTransaction);
+    }
+    private async void BtnSideDeleteOpenReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (ListSideOpenReceipts.SelectedItem is not ReceiptAttachment att)
+        {
+            MessageBox.Show("Bitte zuerst einen offenen Beleg in der Liste auswählen.", "Hinweis");
+            return;
+        }
+        if (MessageBox.Show($"Offenen Beleg '{att.DisplayTitle}' wirklich endgültig aus Archiv und Datenbank löschen?",
+            "Endgültig löschen?", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        try { if (AppSession.Storage != null) await AppSession.Storage.DeleteFileAsync(att.RelativeFilePath); } catch { }
+        AppSession.Repo!.DeleteAttachmentPermanently(att.Id, null, att.StoredFileName, AppSession.CurrentActor);
+        if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+
+        await RefreshReceiptCountersAsync();
+        TxtStatusBar.Text = $"🗑️ Offener Beleg '{att.StoredFileName}' gelöscht.";
+    }
+
+    private async Task AssignAttachmentToTransactionInteractiveAsync(ReceiptAttachment att, TransactionEntry targetTx)
+    {
+        if (targetTx.Status == BookingStatus.Locked)
+        {
+            MessageBox.Show("Diese Buchung ist bereits festgeschrieben und kann keinen neuen Beleg mehr erhalten.",
+                "Buchung festgeschrieben", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // Nur nachfragen, wenn am Beleg ein Betrag hinterlegt ist und dieser vom Buchungsbetrag abweicht
+        if (att.Amount.HasValue && Math.Abs(Math.Abs(att.Amount.Value) - Math.Abs(targetTx.Amount)) > 0.01m)
+        {
+            var confirm = MessageBox.Show(
+                $"Hinweis: Der erkannte Belegbetrag ({Math.Abs(att.Amount.Value):N2} €) weicht vom Buchungsbetrag ({Math.Abs(targetTx.Amount):N2} €) ab.\n\n" +
+                $"Trotzdem der Buchung vom {targetTx.BookingDate:dd.MM.yyyy} ({targetTx.PartnerName}) zuordnen?",
+                "Abweichender Betrag – trotzdem zuordnen?", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+        }
+
+        await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, targetTx, AppSession.CurrentActor);
+        if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+
+        ReloadTransactions();
+        await RefreshReceiptCountersAsync();
+        TxtStatusBar.Text = $"✔ Beleg '{att.StoredFileName}' zugeordnet.";
+    }
+
+
     private async void GridTransactions_Drop(object sender, DragEventArgs e)
     {
+        // Fall 1: Offener Beleg aus der rechten Seitenleiste wurde auf eine Zeile gezogen
+        if (e.Data.GetDataPresent(typeof(ReceiptAttachment)) &&
+            e.Data.GetData(typeof(ReceiptAttachment)) is ReceiptAttachment att)
+        {
+            var targetTx = FindTransactionUnderMouse(GridTransactions, e) ?? _selectedTransaction;
+            if (targetTx != null)
+                await AssignAttachmentToTransactionInteractiveAsync(att, targetTx);
+            return;
+        }
+
+        // Fall 2: Externe Datei (PDF/EML) vom Desktop/Explorer wurde hineingezogen
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         string file = ((string[])e.Data.GetData(DataFormats.FileDrop))[0];
+        var droppedRowTx = FindTransactionUnderMouse(GridTransactions, e);
+        if (droppedRowTx != null && droppedRowTx.Status == BookingStatus.Draft)
+        {
+            GridTransactions.SelectedItem = droppedRowTx;
+            await AttachFileAsync(file);
+            return;
+        }
+
         var matches = AppSession.Matcher!.FindMatchingTransactions(file, _selectedAccount?.Id);
         if (matches.Count > 0)
         {
@@ -350,21 +551,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task AttachFileAsync(string filePath)
+    private void BtnOpenSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedTransaction == null) return;
-        var dlg = new ReceiptCaptureWindow(filePath, fixedTransaction: _selectedTransaction) { Owner = this };
-        if (dlg.ShowDialog() == true && dlg.WasArchived)
-        {
-            UpdateSyncStatusBar();
-            ReloadTransactions();
-            await RefreshReceiptCountersAsync();
-            TxtStatusBar.Text = $"Beleg '{Path.GetFileName(filePath)}' geprüft & archiviert.";
-        }
-    }
-
-    private void BtnOpenSettings_Click(object sender, RoutedEventArgs e) 
-    { 
         OpenSettingsDialog(initialTabIndex: 0);
         MenuAnsicht.Visibility = AppSession.Config.ShowFinTsDebugLog ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -378,14 +566,19 @@ public partial class MainWindow : Window
             ReloadAccounts();
             _ = RefreshReceiptCountersAsync();
         }
+        UpdateSideTabVisuals();
     }
+
     public async Task RefreshReceiptCountersAsync()
     {
         try
         {
-            // 1. Offene (vorerfasste) Belege aus der Datenbank zählen
-            int openCount = AppSession.Repo?.GetUnassignedAttachments().Count ?? 0;
-            BtnOpenReceiptsCounter.Content = $"⏳ Offene Belege ({openCount})";
+            // 1. Offene (vorerfasste) Belege aus der Datenbank zählen & Seitenleiste füllen
+            var openList = AppSession.Repo?.GetUnassignedAttachments() ?? new System.Collections.Generic.List<ReceiptAttachment>();
+            TxtTabLipOpenReceipts.Text = $"Offene Belege ({openList.Count})";
+            ListSideOpenReceipts.ItemsSource = openList;
+
+
 
             // 2. Überwachte Ablage prüfen (wenn leer = deaktiviert)
             string inboxFolder = AppSession.Config.InboxRelativeFolder?.Trim().Trim('/') ?? "";
@@ -517,6 +710,101 @@ public partial class MainWindow : Window
             MessageBox.Show("Fehler beim Laden der Beleg-Ablage: " + ex.Message, "Beleg-Ablage", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+    private enum EmlImportChoice { Cancel, AttachmentsOnly, EmailAndAttachments, EmailOnly }
+
+    private EmlImportChoice AskEmlImportChoice(KassenBlick.Core.Documents.ExtractedDocumentInfo emlInfo, string fileName)
+    {
+        var win = new Window
+        {
+            Title = $"E-Mail-Freigabe prüfen – {fileName}",
+            Width = 660,
+            Height = 460,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"))
+        };
+
+        var root = new Grid { Margin = new Thickness(16) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var lblHeader = new TextBlock
+        {
+            Text = $"Absender / Freigabe: {emlInfo.SuggestedSenderOrApprover}\nEnthaltene Anhänge ({emlInfo.EmbeddedAttachments.Count}): {string.Join(", ", emlInfo.EmbeddedAttachments.Select(a => a.FileName))}",
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A")),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        Grid.SetRow(lblHeader, 0);
+        root.Children.Add(lblHeader);
+
+        var txtBody = new TextBox
+        {
+            Text = emlInfo.FullText,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(10),
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CBD5E1"))
+        };
+        Grid.SetRow(txtBody, 1);
+        root.Children.Add(txtBody);
+
+        var lblHint = new TextBlock
+        {
+            Text = "Wie möchtest du diese E-Mail verarbeiten?",
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#334155")),
+            Margin = new Thickness(0, 10, 0, 6)
+        };
+        Grid.SetRow(lblHint, 2);
+        root.Children.Add(lblHint);
+
+        EmlImportChoice choice = EmlImportChoice.Cancel;
+        var btnBar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+
+        Button MakeBtn(string text, EmlImportChoice c, bool primary = false)
+        {
+            var b = new Button
+            {
+                Content = text,
+                Height = 34,
+                Padding = new Thickness(12, 0, 12, 0),
+                Margin = new Thickness(6, 4, 0, 0),
+                Background = primary ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")) : Brushes.White,
+                Foreground = primary ? Brushes.White : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A")),
+                FontWeight = primary ? FontWeights.Bold : FontWeights.SemiBold,
+                BorderThickness = primary ? new Thickness(0) : new Thickness(1)
+            };
+            b.Click += (_, _) => { choice = c; win.DialogResult = true; };
+            return b;
+        }
+
+        btnBar.Children.Add(MakeBtn("Abbrechen", EmlImportChoice.Cancel));
+        btnBar.Children.Add(MakeBtn("Nur E-Mail", EmlImportChoice.EmailOnly));
+        btnBar.Children.Add(MakeBtn("E-Mail + Anhänge", EmlImportChoice.EmailAndAttachments));
+        btnBar.Children.Add(MakeBtn("Nur Anhänge (Absender = Freigabe)", EmlImportChoice.AttachmentsOnly, primary: true));
+
+        Grid.SetRow(btnBar, 3);
+        root.Children.Add(btnBar);
+
+        win.Content = root;
+        win.ShowDialog();
+        return choice;
+    }
+
+    private async Task AttachFileAsync(string filePath)
+    {
+        if (_selectedTransaction == null) return;
+        await ProcessFileInteractiveAsync(filePath, fixedTransaction: _selectedTransaction, inboxRelativePath: null);
+        UpdateSyncStatusBar();
+        ReloadTransactions();
+        await RefreshReceiptCountersAsync();
+    }
 
     private async Task<bool> ProcessSingleInboxFileAsync(string relPath)
     {
@@ -525,14 +813,79 @@ public partial class MainWindow : Window
         try
         {
             await File.WriteAllBytesAsync(tempFile, bytes);
-            var dlg = new ReceiptCaptureWindow(tempFile, fixedTransaction: null, inboxRelativePath: relPath) { Owner = this };
-            dlg.ShowDialog();
-            return dlg.WasArchived || dlg.WasSkipped;
+            return await ProcessFileInteractiveAsync(tempFile, fixedTransaction: null, inboxRelativePath: relPath);
         }
         finally
         {
             if (File.Exists(tempFile)) File.Delete(tempFile);
         }
+    }
+
+    private async Task<bool> ProcessFileInteractiveAsync(string filePath, TransactionEntry? fixedTransaction, string? inboxRelativePath)
+    {
+        bool isEml = Path.GetExtension(filePath).Equals(".eml", StringComparison.OrdinalIgnoreCase);
+        if (isEml)
+        {
+            var emlInfo = KassenBlick.Core.Documents.DocumentTextExtractor.AnalyzeFile(
+                filePath, AppSession.Config.VereinName, AppSession.Config.OwnOrganizationAliases);
+
+            EmlImportChoice choice = emlInfo.EmbeddedAttachments.Count > 0
+                ? AskEmlImportChoice(emlInfo, Path.GetFileName(filePath))
+                : EmlImportChoice.EmailOnly;
+
+            if (choice == EmlImportChoice.Cancel)
+                return false;
+
+            if (choice is EmlImportChoice.EmailAndAttachments or EmlImportChoice.EmailOnly)
+            {
+                string? tempMailPdf = null;
+                try
+                {
+                    tempMailPdf = await EmailToPdfConverter.ConvertEmlToCleanPdfAsync(filePath);
+                    var emlDlg = new ReceiptCaptureWindow(tempMailPdf, fixedTransaction, inboxRelativePath: null) { Owner = this };
+                    emlDlg.ShowDialog();
+                    if (!emlDlg.WasArchived) return false;
+                }
+                finally
+                {
+                    if (!string.IsNullOrEmpty(tempMailPdf) && File.Exists(tempMailPdf))
+                        File.Delete(tempMailPdf);
+                }
+            }
+
+            if (choice is EmlImportChoice.AttachmentsOnly or EmlImportChoice.EmailAndAttachments)
+            {
+                foreach (var att in emlInfo.EmbeddedAttachments)
+                {
+                    string tempAtt = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}_{att.FileName}");
+                    try
+                    {
+                        await File.WriteAllBytesAsync(tempAtt, att.Content);
+                        var attDlg = new ReceiptCaptureWindow(tempAtt, fixedTransaction, inboxRelativePath: null) { Owner = this };
+                        attDlg.ShowDialog();
+                    }
+                    finally
+                    {
+                        if (File.Exists(tempAtt)) File.Delete(tempAtt);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(inboxRelativePath) && AppSession.Storage != null)
+            {
+                await AppSession.Storage.DeleteFileAsync(inboxRelativePath);
+                AppSession.Repo?.AppendAuditEntry(AppSession.CurrentActor, "E-Mail aus Ablage verarbeitet", "Inbox", inboxRelativePath, Path.GetFileName(inboxRelativePath));
+            }
+
+            TxtStatusBar.Text = $"✔ E-Mail '{Path.GetFileName(filePath)}' als PDF verarbeitet.";
+            return true;
+        }
+
+        var dlg = new ReceiptCaptureWindow(filePath, fixedTransaction, inboxRelativePath) { Owner = this };
+        dlg.ShowDialog();
+        if (dlg.WasArchived)
+            TxtStatusBar.Text = $"✔ Beleg '{Path.GetFileName(filePath)}' geprüft & archiviert.";
+        return dlg.WasArchived || dlg.WasSkipped;
     }
 
 

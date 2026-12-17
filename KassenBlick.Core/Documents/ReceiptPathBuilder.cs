@@ -8,19 +8,19 @@ namespace KassenBlick.Core.Documents;
 public static class ReceiptPathBuilder
 {
     public static string BuildRelativeReceiptPath(
-        AppConfig cfg,
-        TransactionEntry tx,
-        string belegNr,
-        string sourceFilePath,
-        string documentType,
-        string? detectedInvoiceNumber = null)
+    AppConfig cfg,
+    TransactionEntry tx,
+    string belegNr,
+    string sourceFilePath,
+    string documentType,
+    string? detectedInvoiceNumber = null)
     {
         string folderTemplate = tx.Amount < 0 ? cfg.ExpensePathTemplate : cfg.IncomePathTemplate;
         if (string.IsNullOrWhiteSpace(folderTemplate))
             folderTemplate = tx.Amount < 0 ? "ausgang/{Jahr}" : "eingang/{Jahr}";
 
         string fileTemplate = string.IsNullOrWhiteSpace(cfg.ReceiptFileNameTemplate)
-            ? "{Datum} {BelegNr} {Partner} {RechnungsNr} {Typ}"
+            ? "{BelegID} {Partner} {RechnungsNr} {Typ}"
             : cfg.ReceiptFileNameTemplate;
 
         string folder = ReplaceTokens(folderTemplate, tx, belegNr, documentType, detectedInvoiceNumber, isFolder: true);
@@ -29,7 +29,7 @@ public static class ReceiptPathBuilder
 
         baseName = Regex.Replace(baseName, @"\s{2,}", " ").Trim(' ', '-', '_');
         if (string.IsNullOrWhiteSpace(baseName))
-            baseName = $"{tx.BookingDate:yyyy-MM-dd} {belegNr} Beleg";
+            baseName = $"{belegNr} Beleg";
 
         return $"{folder.Trim('/')}/{baseName}{ext}";
     }
@@ -50,15 +50,17 @@ public static class ReceiptPathBuilder
             : DocumentTextExtractor.DetectInvoiceNumber($"{tx.Purpose} {tx.CustomerRef}"));
         reNr = SanitizeSpaceFriendly(reNr, 24);
 
-
         string typ = SanitizeSpaceFriendly(string.IsNullOrWhiteSpace(documentType) ? "Beleg" : documentType, 22);
         string bereich = SanitizeSpaceFriendly(string.IsNullOrWhiteSpace(tx.Department) ? "Allgemein" : tx.Department, 24);
         string betrag = Math.Abs(tx.Amount).ToString("0.00").Replace(",", "-") + "EUR";
+        string belegDatum = tx.BookingDate.ToString("yyyy-MM-dd");
 
         string result = template
-            .Replace("{Datum}", tx.BookingDate.ToString("yyyy-MM-dd"))
+            .Replace("{BelegDatum}", belegDatum)
+            .Replace("{Datum}", belegDatum)
             .Replace("{Jahr}", tx.BookingDate.ToString("yyyy"))
             .Replace("{Monat}", tx.BookingDate.ToString("MM"))
+            .Replace("{BelegID}", belegNr)
             .Replace("{BelegNr}", belegNr)
             .Replace("{Partner}", partner)
             .Replace("{RechnungsNr}", reNr)

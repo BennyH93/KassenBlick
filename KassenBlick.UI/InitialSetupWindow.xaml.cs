@@ -86,6 +86,10 @@ public partial class InitialSetupWindow : Window
             TxtStatus.Text = "";
             PanelStep2Folder.IsEnabled = true;
             SetVaultBanner(false, "Schritt 2 freigeschaltet: SharePoint-Bibliothek wählen und bestehende Datenbank verbinden oder neue anlegen.");
+
+            // Sofort prüfen, falls "Neue Vereins-Datenbank anlegen" vorausgewählt ist
+            if (RbExistingDb.IsChecked != true)
+                PromptAndClearLocalCacheIfNeeded();
         }
         catch (Exception ex)
         {
@@ -99,6 +103,7 @@ public partial class InitialSetupWindow : Window
         if (CmbSharePointDrives.SelectedItem is SharePointDriveOption opt)
             _resolvedDriveId = opt.DriveId;
     }
+
     private void RbDbMode_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
@@ -110,7 +115,61 @@ public partial class InitialSetupWindow : Window
         _resolvedDbSubFolder = "";
         PanelStep3Vault.IsEnabled = !isExisting;
         if (!isExisting)
+        {
             SetVaultBanner(false, "Neuanlage bereit: Datenbank wird in der gewählten Bibliothek erstellt. Anschließend legst du noch die Beleg-Ordner fest.");
+            PromptAndClearLocalCacheIfNeeded();
+        }
+    }
+    private bool PromptAndClearLocalCacheIfNeeded()
+    {
+        string appDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KassenBlick");
+
+        string[] cacheDirs =
+        {
+            Path.Combine(appDataRoot, "WorkCache"),
+            Path.Combine(appDataRoot, "VaultBackup")
+        };
+
+        // Alle vorhandenen .db-Dateien in WorkCache (inkl. Unterordner) und VaultBackup suchen
+        var existingDbFiles = cacheDirs
+            .Where(Directory.Exists)
+            .SelectMany(dir => Directory.GetFiles(dir, "*.db", SearchOption.AllDirectories))
+            .ToList();
+
+        if (existingDbFiles.Count == 0)
+            return true;
+
+        var result = MessageBox.Show(
+            "Im lokalen Zwischenspeicher (WorkCache / VaultBackup) wurde noch eine bestehende Datenbank gefunden.\n\n" +
+            "Möchtest du diese lokale Cache-Datenbank verwerfen, um eine neue Vereins-Datenbank sauber anzulegen?",
+            "Lokalen Zwischenspeicher bereinigen?",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (result != MessageBoxResult.Yes)
+        {
+            // Benutzer möchte Cache behalten -> auf "Bestehende Datenbank" wechseln
+            RbExistingDb.IsChecked = true;
+            TxtStatus.Foreground = Brushes.DimGray;
+            TxtStatus.Text = "Lokaler Zwischenspeicher wurde beibehalten.";
+            return false;
+        }
+
+        // Alle Cache-Ordner (WorkCache & VaultBackup) sauber leeren, damit auch WAL/SHM & Sync-Metadaten weg sind
+        foreach (string dir in cacheDirs)
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+                Directory.CreateDirectory(dir);
+            }
+        }
+
+        TxtStatus.Foreground = Brushes.DimGray;
+        TxtStatus.Text = "Lokaler Zwischenspeicher (WorkCache) wurde bereinigt.";
+        return true;
     }
 
     private void BtnSelectDbLocation_Click(object sender, RoutedEventArgs e)
@@ -202,14 +261,48 @@ public partial class InitialSetupWindow : Window
             TxtStatus.Text = "Bitte deinen Namen eingeben und ein Master-Passwort mit mindestens 6 Zeichen wählen.";
             return;
         }
-        if (!_isExistingVault && master != PwdMasterConfirm.Password)
-        {
-            TxtStatus.Text = "Die beiden Master-Passwörter stimmen nicht überein.";
+        // Sicherheitsnetz: Falls bei SharePoint-Neuanlage noch Cache-Dateien in WorkCache liegen
+        if (isMs365 && !_isExistingVault && !PromptAndClearLocalCacheIfNeeded())
             return;
-        }
 
         try
         {
+            string defaultAppDataVault = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "KassenBlick", "VaultBackup");
+            string targetLocalBase = isMs365 ? defaultAppDataVault : TxtFolderPath.Text.Trim();
+            Directory.CreateDirectory(targetLocalBase);
+
+            // Prüfen, ob bei einer SharePoint-Neuanlage noch eine alte Cache-DB lokal liegt
+            if (isMs365 && !_isExistingVault)
+            {
+                string cachedDbPath = Path.Combine(targetLocalBase, "kasse.db");
+                if (File.Exists(cachedDbPath))
+                {
+                    var result = MessageBox.Show(
+                        "Im lokalen Zwischenspeicher (AppData\\Local\\KassenBlick\\VaultBackup) wurde noch eine bestehende Datenbank gefunden.\n\n" +
+                        "Möchtest du diese lokale Cache-Datenbank verwerfen, um die neue Vereins-Datenbank sauber anzulegen?",
+                        "Lokalen Zwischenspeicher bereinigen?",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+
+                    if (result != MessageBoxResult.Yes)
+                    {
+                        TxtStatus.Foreground = Brushes.DimGray;
+                        TxtStatus.Text = "Einrichtung abgebrochen – vorhandener lokaler Cache wurde beibehalten.";
+                        return;
+                    }
+
+                    // Datenbank und eventuelle SQLite-WAL/SHM-Dateien entfernen
+                    foreach (string suffix in new[] { "", "-wal", "-shm" })
+                    {
+                        string fileToDelete = cachedDbPath + suffix;
+                        if (File.Exists(fileToDelete))
+                            File.Delete(fileToDelete);
+                    }
+                }
+            }
+
             TxtStatus.Foreground = Brushes.DimGray;
             TxtStatus.Text = "Initialisiere AppData-Tresor & synchronisiere Datenbank...";
 
@@ -219,10 +312,7 @@ public partial class InitialSetupWindow : Window
             cfg.SharePointDriveId = _resolvedDriveId;
             cfg.SharePointSubFolder = ""; // Die gewählte Bibliothek ist immer direkt die Basis!
             cfg.DbRelativeFolder = isMs365 ? _resolvedDbSubFolder : "";
-
-            string defaultAppDataVault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KassenBlick", "VaultBackup");
-            cfg.LocalBasePath = isMs365 ? defaultAppDataVault : TxtFolderPath.Text.Trim();
-            Directory.CreateDirectory(cfg.LocalBasePath);
+            cfg.LocalBasePath = targetLocalBase;
 
             cfg.UserDisplayName = userName;
             cfg.KassiererName = userName;
@@ -251,4 +341,5 @@ public partial class InitialSetupWindow : Window
             TxtStatus.Text = "Fehler beim Einrichten (falsches Master-Passwort?): " + ex.Message;
         }
     }
+
 }

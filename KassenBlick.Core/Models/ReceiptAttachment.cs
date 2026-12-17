@@ -40,9 +40,15 @@ public class ReceiptAttachment
     {
         get
         {
-            string datePart = DocumentDate.HasValue ? $" • {DocumentDate:dd.MM.yyyy}" : "";
+            string fileName = StoredFileName;
+            bool fileStartsWithDate = System.Text.RegularExpressions.Regex.IsMatch(
+                fileName, @"^(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b");
+
+            string datePart = (!fileStartsWithDate && DocumentDate.HasValue)
+                ? $" • {DocumentDate:dd.MM.yyyy}"
+                : "";
             string replacedTag = IsReplaced ? " [ERSETZT]" : "";
-            return $"[{DocumentType}{datePart}] {StoredFileName}{replacedTag}";
+            return $"[{DocumentType}{datePart}] {fileName}{replacedTag}";
         }
     }
 

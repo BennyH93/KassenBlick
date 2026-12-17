@@ -325,7 +325,7 @@ public static class DocumentTextExtractor
     {
         var message = MimeMessage.Load(filePath);
         string sender = message.From.Mailboxes.FirstOrDefault() is { } mb
-            ? $"{mb.Name} <{mb.Address}>".Trim()
+            ? (string.IsNullOrWhiteSpace(mb.Name) ? mb.Address : $"{mb.Name} <{mb.Address}>")
             : message.From.ToString();
 
         string body = message.TextBody ?? message.HtmlBody ?? "";
@@ -334,8 +334,11 @@ public static class DocumentTextExtractor
         var attachments = new List<(string FileName, byte[] Content)>();
         foreach (var attachment in message.Attachments.OfType<MimePart>())
         {
-            using var ms = new MemoryStream();            string name = attachment.FileName ?? $"Anhang_{attachments.Count + 1}.bin";
-            attachments.Add((name, ms.ToArray()));
+            using var ms = new MemoryStream();
+            attachment.Content.DecodeTo(ms);
+            string name = attachment.FileName ?? $"Anhang_{attachments.Count + 1}.bin";
+            if (ms.Length > 0)
+                attachments.Add((name, ms.ToArray()));
         }
 
         return new ExtractedDocumentInfo(

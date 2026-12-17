@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using static KassenBlick.Core.Models.BookingCategory;
 
 namespace KassenBlick.UI;
 
@@ -14,23 +13,72 @@ public partial class SettingsWindow : Window
     private readonly ObservableCollection<BookingCategory> _categories = new();
     private readonly ObservableCollection<DepartmentItem> _departments = new();
     private readonly ObservableCollection<BankAccount> _accounts = new();
+    private bool _hasSavedChanges;
+    private bool _isDirty;
+    private bool _isInitializing = true;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isDirty)
+        {
+            var res = MessageBox.Show(
+                "Es gibt noch ungespeicherte Änderungen.\n\nMöchtest du die Änderungen vor dem Schließen speichern?",
+                "Ungespeicherte Änderungen",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+
+            if (res == MessageBoxResult.Cancel)
+            {
+                e.Cancel = true;
+                return;
+            }
+            if (res == MessageBoxResult.Yes)
+            {
+                if (!SaveSettingsCore())
+                {
+                    e.Cancel = true;
+                    return;
+                }
+            }
+        }
+
+        if (_hasSavedChanges && DialogResult == null)
+            DialogResult = true;
+        base.OnClosing(e);
+    }
 
     public SettingsWindow(int initialTabIndex = 0)
     {
         InitializeComponent();
         WindowStateHelper.Attach(this, "SettingsWindow");
         LoadValues();
+        WireDirtyTracking();
         GridCategories.CellEditEnding += GridCategories_CellEditEnding;
         GridDepartments.CellEditEnding += GridDepartments_CellEditEnding;
+        _isInitializing = false;
 
         if (initialTabIndex >= 0 && initialTabIndex < MainTabControl.Items.Count)
             MainTabControl.SelectedIndex = initialTabIndex;
 
         if (initialTabIndex == 1)
         {
-            TxtSaveHint.Text = "Bitte prüfe/wähle jetzt noch deine Beleg-Ordner (Ablage, Ausgang, Eingang) und klicke auf 'Speichern & Schließen'.";
+            TxtSaveHint.Text = "Bitte prüfe/wähle jetzt noch deine Beleg-Ordner (Ablage, Ausgang, Eingang) und klicke auf 'Speichern'.";
             TxtSaveHint.Foreground = System.Windows.Media.Brushes.DarkBlue;
         }
+    }
+
+    private void WireDirtyTracking()
+    {
+        foreach (var tb in new[] { TxtVereinName, TxtOwnOrgAliases, TxtUserName, TxtDbFolder, TxtInboxFolder, TxtExpenseTemplate, TxtIncomeTemplate, TxtHtmlReportFolder, TxtFileNameTemplate, TxtDocumentTypes })
+            tb.TextChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
+
+        ChkShowFinTsDebugLog.Checked += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        ChkShowFinTsDebugLog.Unchecked += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        _categories.CollectionChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        _departments.CollectionChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        _accounts.CollectionChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        GridCategories.CellEditEnding += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        GridDepartments.CellEditEnding += (_, _) => { if (!_isInitializing) _isDirty = true; };
     }
 
     private void LoadValues()
@@ -57,6 +105,9 @@ public partial class SettingsWindow : Window
         TxtFileNameTemplate.Text = cfg.ReceiptFileNameTemplate;
         TxtDocumentTypes.Text = string.Join(", ", cfg.DocumentTypes);
         ChkShowFinTsDebugLog.IsChecked = cfg.ShowFinTsDebugLog;
+        CmbColorTheme.ItemsSource = ThemeManager.AvailableThemes;
+        CmbColorTheme.SelectedItem = ThemeManager.FindTheme(cfg.ColorTheme);
+
 
         _categories.Clear();
         foreach (var c in cfg.Categories)
@@ -84,8 +135,7 @@ public partial class SettingsWindow : Window
 
         UpdatePathPreview(null, null);
     }
-
-        private void TxtHtmlReportFolder_TextChanged(object sender, TextChangedEventArgs e) => UpdateHtmlReportVisualState();
+    private void TxtHtmlReportFolder_TextChanged(object sender, TextChangedEventArgs e) => UpdateHtmlReportVisualState();
 
     private void UpdateHtmlReportVisualState()
     {
@@ -117,10 +167,12 @@ public partial class SettingsWindow : Window
             .Replace("{Bereich}", "Bereitschaft")
             .Trim('/');
 
-        string file = (string.IsNullOrWhiteSpace(TxtFileNameTemplate.Text) ? "{Datum} {BelegNr} {Partner} {RechnungsNr} {Typ}" : TxtFileNameTemplate.Text)
+        string file = (string.IsNullOrWhiteSpace(TxtFileNameTemplate.Text) ? "{BelegID} {Partner} {RechnungsNr} {Typ}" : TxtFileNameTemplate.Text)
+            .Replace("{BelegDatum}", "2026-12-13")
             .Replace("{Datum}", "2026-12-13")
             .Replace("{Jahr}", "2026")
             .Replace("{Monat}", "12")
+            .Replace("{BelegID}", "B0042")
             .Replace("{BelegNr}", "B0042")
             .Replace("{Partner}", "Sanitaetshaus Mueller")
             .Replace("{RechnungsNr}", "RE-2026-15")
@@ -132,22 +184,12 @@ public partial class SettingsWindow : Window
         TxtPreviewExample.Text = $"{folder}/{file}.pdf";
     }
 
-
     private void BtnPickFolder_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string target } || AppSession.Storage == null) return;
 
         try
         {
-            string current = target switch
-            {
-                "DB" => TxtDbFolder.Text,
-                "INBOX" => TxtInboxFolder.Text,
-                "EXPENSE" => TxtExpenseTemplate.Text.Split('{')[0],
-                "INCOME" => TxtIncomeTemplate.Text.Split('{')[0],
-                _ => ""
-            };
-
             var picker = new CloudFolderBrowserDialog(AppSession.Storage, "") { Owner = this };
             if (picker.ShowDialog() == true)
             {
@@ -161,9 +203,9 @@ public partial class SettingsWindow : Window
                         break;
                     case "EXPENSE": TxtExpenseTemplate.Text = string.IsNullOrEmpty(picked) ? "{Jahr}" : $"{picked}/{{Jahr}}"; break;
                     case "INCOME": TxtIncomeTemplate.Text = string.IsNullOrEmpty(picked) ? "{Jahr}" : $"{picked}/{{Jahr}}"; break;
-                    case "HTMLREPORT": 
-                        TxtHtmlReportFolder.Text = picked; 
-                        UpdateHtmlReportVisualState(); 
+                    case "HTMLREPORT":
+                        TxtHtmlReportFolder.Text = picked;
+                        UpdateHtmlReportVisualState();
                         break;
                 }
             }
@@ -187,8 +229,13 @@ public partial class SettingsWindow : Window
             Sphere = sphere,
             IsActive = true
         };
+
         _categories.Add(cat);
         EnsureUniqueCategoryId(cat);
+        SortCategoriesBySphere();
+
+        GridCategories.SelectedItem = cat;
+        GridCategories.ScrollIntoView(cat);
         TxtNewCatName.Text = "";
     }
 
@@ -204,6 +251,24 @@ public partial class SettingsWindow : Window
             _categories.Remove(cat);
         }
     }
+    private void TxtNewCatName_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            e.Handled = true;
+            BtnAddCategory_Click(sender, e);
+        }
+    }
+
+    private void TxtNewDeptName_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            e.Handled = true;
+            BtnAddDepartment_Click(sender, e);
+        }
+    }
+
     private void BtnAddDepartment_Click(object sender, RoutedEventArgs e)
     {
         string name = TxtNewDeptName.Text.Trim();
@@ -211,7 +276,10 @@ public partial class SettingsWindow : Window
 
         var dept = new DepartmentItem { Id = "", Name = name, IsActive = true };
         _departments.Add(dept);
-        EnsureUniqueDepartmentId(dept);
+        EnsureUniqueDepartmentId(dept, refreshGrid: false);
+
+        GridDepartments.SelectedItem = dept;
+        GridDepartments.ScrollIntoView(dept);
         TxtNewDeptName.Text = "";
     }
 
@@ -229,36 +297,55 @@ public partial class SettingsWindow : Window
     private void GridDepartments_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
     {
         if (e.Row.Item is not DepartmentItem dept) return;
-        Dispatcher.BeginInvoke(new Action(() => EnsureUniqueDepartmentId(dept)));
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            if (string.IsNullOrWhiteSpace(dept.Id))
+                EnsureUniqueDepartmentId(dept, refreshGrid: true);
+        }));
     }
 
-    private void EnsureUniqueDepartmentId(DepartmentItem target)
+    private void EnsureUniqueDepartmentId(DepartmentItem target, bool refreshGrid = true)
     {
-        string slug = System.Text.RegularExpressions.Regex.Replace(
-            (target.Name ?? "NEU").ToUpperInvariant()
-                .Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS"),
-            @"[^A-Z0-9]+", "_").Trim('_');
-        if (string.IsNullOrWhiteSpace(slug)) slug = "NEU";
+        if (!string.IsNullOrWhiteSpace(target.Id) &&
+            !_departments.Any(d => !ReferenceEquals(d, target) &&
+                                   string.Equals(d.Id, target.Id.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
 
-        string baseId = string.IsNullOrWhiteSpace(target.Id) ? $"BER_{slug}" : target.Id.Trim().ToUpperInvariant();
-        string candidate = baseId;
-        int counter = 2;
+        int maxNumber = 0;
+        foreach (var existing in _departments)
+        {
+            if (ReferenceEquals(existing, target) || string.IsNullOrWhiteSpace(existing.Id))
+                continue;
 
+            string id = existing.Id.Trim().ToUpperInvariant();
+            if (id.StartsWith("BER-", StringComparison.Ordinal) &&
+                int.TryParse(id[4..], out int num) &&
+                num > maxNumber)
+            {
+                maxNumber = num;
+            }
+        }
+
+        int nextNumber = maxNumber + 1;
+        string candidate = $"BER-{nextNumber:D2}";
         while (_departments.Any(d => !ReferenceEquals(d, target) &&
                                      string.Equals(d.Id, candidate, StringComparison.OrdinalIgnoreCase)))
         {
-            candidate = $"{baseId}_{counter++}";
+            nextNumber++;
+            candidate = $"BER-{nextNumber:D2}";
         }
 
-        if (target.Id != candidate)
+        target.Id = candidate;
+
+        if (refreshGrid &&
+            GridDepartments.Items is System.ComponentModel.IEditableCollectionView view &&
+            !view.IsEditingItem && !view.IsAddingNew)
         {
-            target.Id = candidate;
             GridDepartments.Items.Refresh();
         }
     }
-
-
-
 
     private void BtnAddAccount_Click(object sender, RoutedEventArgs e)
     {
@@ -275,6 +362,7 @@ public partial class SettingsWindow : Window
     {
         if (sender is FrameworkElement { DataContext: BankAccount acc })
             GridAccounts.SelectedItem = acc;
+        if (!_isInitializing) _isDirty = true;
     }
 
     private void BtnMoveAccountUp_Click(object sender, RoutedEventArgs e)
@@ -294,7 +382,6 @@ public partial class SettingsWindow : Window
         _accounts.Move(idx, idx + 1);
         GridAccounts.SelectedIndex = idx + 1;
     }
-
     private void BtnClearBankPins_Click(object sender, RoutedEventArgs e)
     {
         if (MessageBox.Show("Alle im 7-Tage-Tresor gespeicherten Online-Banking-PINs jetzt löschen?",
@@ -327,12 +414,26 @@ public partial class SettingsWindow : Window
     {
         var setup = new InitialSetupWindow();
         setup.ShowDialog();
+        _isInitializing = true;
         LoadValues();
+        _isInitializing = false;
     }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e) => Close();
 
     private async void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (!SaveSettingsCore())
+            return;
+
+        if (AppSession.Sync != null)
+            await AppSession.Sync.PushAfterSaveAsync();
+
+        TxtSaveHint.Foreground = System.Windows.Media.Brushes.DarkGreen;
+        TxtSaveHint.Text = $"✔ Einstellungen um {DateTime.Now:HH:mm:ss} Uhr gespeichert.";
+    }
+
+    private bool SaveSettingsCore()
     {
         string expTpl = TxtExpenseTemplate.Text.Trim().Trim('/');
         string incTpl = TxtIncomeTemplate.Text.Trim().Trim('/');
@@ -344,7 +445,7 @@ public partial class SettingsWindow : Window
                 $"Es sind noch die Standard-Pfadvorlagen eingetragen:\n• Ausgaben: {expTpl}\n• Einnahmen: {incTpl}\n\nMöchtest du diese Standard-Pfade akzeptieren und verwenden?",
                 "Standard-Pfade bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             {
-                return;
+                return false;
             }
         }
 
@@ -372,6 +473,10 @@ public partial class SettingsWindow : Window
         cfg.Categories = _categories.ToList();
         cfg.ShowFinTsDebugLog = ChkShowFinTsDebugLog.IsChecked == true;
 
+        if (CmbColorTheme.SelectedItem is ColorThemeDefinition selectedTheme)
+            cfg.ColorTheme = selectedTheme.Id;
+
+
         for (int i = 0; i < _accounts.Count; i++)
         {
             var a = _accounts[i];
@@ -385,51 +490,122 @@ public partial class SettingsWindow : Window
 
         AppSession.Repo!.SaveSharedOrgSettings(cfg, AppSession.CurrentActor);
         AppSession.SaveConfig(cfg);
-        if (AppSession.Sync != null)
-            await AppSession.Sync.PushAfterSaveAsync();
 
-        DialogResult = true;
-        Close();
+        _isDirty = false;
+        _hasSavedChanges = true;
+        return true;
     }
 
     private void GridCategories_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
     {
         if (e.Row.Item is not BookingCategory cat) return;
-        Dispatcher.BeginInvoke(new Action(() => EnsureUniqueCategoryId(cat)));
+        string header = e.Column.Header?.ToString() ?? "";
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            if (GridCategories.Items is System.ComponentModel.IEditableCollectionView editableView &&
+                (editableView.IsEditingItem || editableView.IsAddingNew))
+            {
+                GridCategories.CommitEdit(DataGridEditingUnit.Row, true);
+            }
+
+            if (string.IsNullOrWhiteSpace(cat.Id) || header.Contains("Sphäre", StringComparison.OrdinalIgnoreCase))
+            {
+                cat.Id = "";
+                EnsureUniqueCategoryId(cat, refreshGrid: false);
+                SortCategoriesBySphere();
+                GridCategories.SelectedItem = cat;
+                GridCategories.ScrollIntoView(cat);
+            }
+        }));
     }
 
-    private void EnsureUniqueCategoryId(BookingCategory target)
+    private void EnsureUniqueCategoryId(BookingCategory target, bool refreshGrid = true)
     {
-        string prefix = (target.Sphere ?? "KAT").ToUpperInvariant() switch
+        string prefix = GetSpherePrefix(target.Sphere);
+
+        if (!string.IsNullOrWhiteSpace(target.Id) &&
+            !_categories.Any(c => !ReferenceEquals(c, target) &&
+                                   string.Equals(c.Id, target.Id.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            string s when s.StartsWith("IDEE") => "IDEE",
-            string s when s.StartsWith("ZWECK") => "ZWECK",
-            string s when s.StartsWith("VERMOE") || s.StartsWith("VERMÖ") => "VERM",
-            string s when s.StartsWith("WIRT") => "WIRT",
-            string s when s.StartsWith("GELD") || s.StartsWith("TRANS") => "TR",
-            _ => "KAT"
-        };
+            return;
+        }
 
-        string slug = System.Text.RegularExpressions.Regex.Replace(
-            (target.Name ?? "NEU").ToUpperInvariant()
-                .Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS"),
-            @"[^A-Z0-9]+", "_").Trim('_');
-        if (string.IsNullOrWhiteSpace(slug)) slug = "NEU";
+        int maxNumber = 0;
+        foreach (var existing in _categories)
+        {
+            if (ReferenceEquals(existing, target) || string.IsNullOrWhiteSpace(existing.Id))
+                continue;
 
-        string baseId = string.IsNullOrWhiteSpace(target.Id) ? $"{prefix}_{slug}" : target.Id.Trim().ToUpperInvariant();
-        string candidate = baseId;
-        int counter = 2;
+            string id = existing.Id.Trim().ToUpperInvariant();
+            if (id.StartsWith(prefix + "-", StringComparison.Ordinal) &&
+                int.TryParse(id[(prefix.Length + 1)..], out int num) &&
+                num > maxNumber)
+            {
+                maxNumber = num;
+            }
+        }
 
+        int nextNumber = maxNumber + 1;
+        string candidate = $"{prefix}-{nextNumber:D2}";
         while (_categories.Any(c => !ReferenceEquals(c, target) &&
                                     string.Equals(c.Id, candidate, StringComparison.OrdinalIgnoreCase)))
         {
-            candidate = $"{baseId}_{counter++}";
+            nextNumber++;
+            candidate = $"{prefix}-{nextNumber:D2}";
         }
 
-        if (target.Id != candidate)
+        target.Id = candidate;
+
+        if (refreshGrid &&
+            GridCategories.Items is System.ComponentModel.IEditableCollectionView view &&
+            !view.IsEditingItem && !view.IsAddingNew)
         {
-            target.Id = candidate;
             GridCategories.Items.Refresh();
         }
     }
+
+    private static string GetSpherePrefix(string? sphere)
+    {
+        return (sphere ?? "").Trim().ToUpperInvariant() switch
+        {
+            string s when s.StartsWith("IDEE") => "ID",
+            string s when s.StartsWith("ZWECK") => "ZB",
+            string s when s.StartsWith("VERMOE") || s.StartsWith("VERMÖ") => "VV",
+            string s when s.StartsWith("WIRT") => "WG",
+            string s when s.StartsWith("GELD") || s.StartsWith("TRANS") => "TR",
+            _ => "KAT"
+        };
+    }
+
+    private void SortCategoriesBySphere()
+    {
+        static int GetSphereOrder(string? sphere) => (sphere ?? "").Trim().ToUpperInvariant() switch
+        {
+            string s when s.StartsWith("IDEE") => 1,
+            string s when s.StartsWith("ZWECK") => 2,
+            string s when s.StartsWith("VERMOE") || s.StartsWith("VERMÖ") => 3,
+            string s when s.StartsWith("WIRT") => 4,
+            string s when s.StartsWith("GELD") || s.StartsWith("TRANS") => 5,
+            _ => 99
+        };
+
+        var sorted = _categories
+            .OrderBy(c => GetSphereOrder(c.Sphere))
+            .ThenBy(c => c.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _categories.Clear();
+        foreach (var item in sorted)
+            _categories.Add(item);
+    }
+    private void CmbColorTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CmbColorTheme.SelectedItem is ColorThemeDefinition theme)
+        {
+            ThemeManager.ApplyTheme(theme.Id);
+            if (!_isInitializing) _isDirty = true;
+        }
+    }
+
 }

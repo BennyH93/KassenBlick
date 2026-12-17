@@ -68,6 +68,8 @@ public class AppConfig
     public bool IsInitialSetupCompleted { get; set; }
     public string UserDisplayName { get; set; } = "";
     public bool ShowFinTsDebugLog { get; set; } = false;
+    public string ColorTheme { get; set; } = "RotBlauKlassik";
+
 }
 
 public class BookingCategory

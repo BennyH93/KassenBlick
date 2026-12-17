@@ -16,6 +16,7 @@ public partial class App : Application
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(deCulture.IetfLanguageTag)));
 
         base.OnStartup(e);
+        ThemeManager.ApplyTheme(AppSession.Config?.ColorTheme);
         _ = UpdateService.CheckForUpdatesAsync(silentIfUpToDate: true);
     }
 }

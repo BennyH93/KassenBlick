@@ -6,6 +6,17 @@
 
 
     <Application.Resources>
+        <!-- Dynamische Farbschema-Variablen (werden durch ThemeManager.ApplyTheme aktualisiert) -->
+        <SolidColorBrush x:Key="ThemeHeaderBrush" Color="#002d55"/>
+        <SolidColorBrush x:Key="ThemePrimaryBrush" Color="#698caf"/>
+        <SolidColorBrush x:Key="ThemePrimaryForegroundBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeSaveBrush" Color="#E60005"/>
+        <SolidColorBrush x:Key="ThemeSoftBgBrush" Color="#EBF5FF"/>
+        <SolidColorBrush x:Key="ThemeSoftBorderBrush" Color="#B4C3D7"/>
+        <SolidColorBrush x:Key="ThemeAccentTextBrush" Color="#698caf"/>
+        <SolidColorBrush x:Key="ThemeSuccessBrush" Color="#16A34A"/>
+
+
         <Style TargetType="{x:Type Window}">
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
             <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
@@ -151,7 +162,7 @@
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
                             </Trigger>
                             <Trigger Property="IsDropDownOpen" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#0F766E"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemePrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
@@ -161,43 +172,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- Alle PasswordBoxen vertikal (mittig) & mit abgerundeten Ecken -->
-        <!--<Style TargetType="{x:Type PasswordBox}">
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Padding" Value="6,0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type PasswordBox}">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#0F766E"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style> -->
-
 
         <!-- Kopierbarer Fließtext ohne Rahmen -->
         <Style x:Key="SelectableText" TargetType="TextBox">

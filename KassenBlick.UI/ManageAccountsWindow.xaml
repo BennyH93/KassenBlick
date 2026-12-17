@@ -83,7 +83,7 @@
             <!-- Fußzeile -->
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
                 <Button Content="Abbrechen" Height="36" Padding="16,0" Margin="0,0,8,0" Click="BtnCancel_Click"/>
-                <Button Content="Speichern" Height="36" Padding="18,0" Background="#0F766E" Foreground="White"
+                <Button Content="Speichern" Height="36" Padding="18,0" Background="{DynamicResource ThemeSaveBrush}" Foreground="{DynamicResource ThemeSoftBgBrush}"
                         FontWeight="Bold" BorderThickness="0" Click="BtnSave_Click"/>
             </StackPanel>
         </Grid>

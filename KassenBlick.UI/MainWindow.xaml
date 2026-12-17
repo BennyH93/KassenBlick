@@ -49,7 +49,7 @@
         </Menu>
 
         <!-- Zeile 1: Kopfzeile mit App-Logo -->
-        <Border Grid.Row="1" Background="#1E293B" Padding="18,0">
+        <Border Grid.Row="1" Background="{DynamicResource ThemeHeaderBrush}" Padding="18,0">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="Assets/KassenBlickLogo.png" Width="56" Height="56" Margin="0,0,12,0"
@@ -61,9 +61,9 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnInboxCounter" Content="📥 Neue Belege (0)" Height="34" Padding="12,0" Margin="0,0,8,0"
                             Background="#1D4ED8" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnOpenReceiptInbox_Click"/>
-                    <Button x:Name="BtnOpenReceiptsCounter" Content="⏳ Offene Belege (0)" Height="34" Padding="12,0" Margin="0,0,8,0"
-                            Background="#0284C7" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnOpenUnassignedReceipts_Click"/>
-                    <Button Content="Bankumsätze abrufen (FinTS)" Height="34" Padding="14,0" Margin="0,0,8,0" Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0" Click="BtnSyncBank_Click"/>
+                    <Button Content="Bankumsätze abrufen (FinTS)" Height="34" Padding="14,0" Margin="0,0,8,0"
+                            Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                            FontWeight="Bold" BorderThickness="0" Click="BtnSyncBank_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -111,7 +111,7 @@
 
                 <!-- + Buchung -->
                 <Button x:Name="BtnNewManualBooking" Grid.Column="4" Content="+ Buchung" Height="34" Padding="12,0" Margin="10,0,0,0"
-                        Background="#0F766E" Foreground="White" FontWeight="Bold" BorderThickness="0"
+                        Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="Bold" BorderThickness="0"
                         Visibility="Collapsed" ToolTip="Neue Einnahme oder Ausgabe (inkl. Beleg/Quittung) erfassen"
                         Click="BtnNewManualBooking_Click"/>
 
@@ -135,21 +135,25 @@
             </Grid>
         </Border>
 
-        <!-- Zeile 2: Hauptbereich (Links Buchungen, Mitte Zieh-Splitter, Rechts Schnell-Übersicht) -->
+        <!-- Zeile 2: Hauptbereich (Links Buchungen, Mitte Zieh-Splitter, Rechts Register-Inhalt + Vertikale Laschen) -->
         <Grid Grid.Row="3" Margin="14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition x:Name="ColSplitter" Width="10"/>
                 <ColumnDefinition x:Name="ColDetails" Width="370" MinWidth="260"/>
+                <ColumnDefinition Width="30"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Linke Spalte: Buchungsliste -->
+            <!-- Linke Spalte: Buchungsliste (inkl. Drag & Drop für Dateien & Offene Belege) -->
             <Border Grid.Column="0" Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10">
                 <DataGrid x:Name="GridTransactions"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
                           CanUserAddRows="False"
                           SelectionMode="Single"
+                          AllowDrop="True"
+                          DragOver="GridTransactions_DragOver"
+                          Drop="GridTransactions_Drop"
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto"
                           GridLinesVisibility="Horizontal"
@@ -161,7 +165,7 @@
                           SelectionChanged="GridTransactions_SelectionChanged"
                           MouseDoubleClick="GridTransactions_MouseDoubleClick">
                     <DataGrid.Resources>
-                        
+
                         <Style x:Key="WrapTextStyle" TargetType="TextBlock">
                             <Setter Property="TextWrapping" Value="Wrap"/>
                             <Setter Property="Padding" Value="4,5"/>
@@ -222,70 +226,114 @@
                           VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"
                           ToolTip="Breite mit der Maus ziehen"/>
 
-            <!-- Rechte Spalte: Schnell-Übersicht & Beleg-Anzeige -->
-            <Border x:Name="BorderDetails" Grid.Column="2" Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1"
+            <!-- Rechte Spalte (Spalte 2): Umschaltbarer Detail- & Offene-Belege-Bereich -->
+            <Border x:Name="BorderDetails" Grid.Column="2" Background="White" CornerRadius="8,0,0,8" BorderBrush="#E2E8F0" BorderThickness="1"
                     Padding="16" AllowDrop="True" Drop="DetailPanel_Drop">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="PanelDetails" IsEnabled="False">
+                <Grid>
+                    <!-- TAB 0: Schnell-Übersicht -->
+                    <ScrollViewer x:Name="ViewTabDetails" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PanelDetails" IsEnabled="False">
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="Schnell-Übersicht" FontSize="15" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                <Button x:Name="BtnOpenDetailDialog" Content="Bearbeiten &amp; Historie..." HorizontalAlignment="Right"
+                                        Height="28" Padding="10,0" Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="SemiBold"
+                                        BorderThickness="0" Click="BtnOpenDetailDialog_Click"/>
+                            </Grid>
 
-                        <!-- Kopfzeile der Schnell-Übersicht -->
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Schnell-Übersicht" FontSize="15" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
-                            <Button x:Name="BtnOpenDetailDialog" Content="Bearbeiten &amp; Historie..." HorizontalAlignment="Right"
-                                    Height="28" Padding="10,0" Background="#0F766E" Foreground="White" FontWeight="SemiBold"
-                                    BorderThickness="0" Click="BtnOpenDetailDialog_Click"/>
-                        </Grid>
+                            <TextBox x:Name="TxtQuickPartner" Style="{StaticResource SelectableText}" FontWeight="Bold" FontSize="13.5" Foreground="#0F172A"/>
+                            <TextBox x:Name="TxtQuickIban" Style="{StaticResource SelectableText}" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,8"/>
 
-                        <!-- Empfänger & Bankverbindung -->
-                        <TextBox x:Name="TxtQuickPartner" Style="{StaticResource SelectableText}" FontWeight="Bold" FontSize="13.5" Foreground="#0F172A"/>
-                        <TextBox x:Name="TxtQuickIban" Style="{StaticResource SelectableText}" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,8"/>
+                            <Border Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,10">
+                                <TextBox x:Name="TxtQuickPurpose" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#1E293B"/>
+                            </Border>
 
-                        <!-- Verwendungszweck -->
-                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,10">
-                            <TextBox x:Name="TxtQuickPurpose" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#1E293B"/>
-                        </Border>
+                            <TextBlock Text="Kategorie:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
+                            <TextBox x:Name="TxtQuickCategory" Style="{StaticResource SelectableText}" FontSize="12.5" Foreground="#0F172A" Margin="0,1,0,8"/>
 
-                        <!-- Zuordnung (Kategorie) -->
-                        <TextBlock Text="Kategorie:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
-                        <TextBox x:Name="TxtQuickCategory" Style="{StaticResource SelectableText}" FontSize="12.5" Foreground="#0F172A" Margin="0,1,0,8"/>
+                            <TextBlock Text="Rechnungs- / Beleg-Nr.:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
+                            <TextBox x:Name="TxtQuickInvoiceNumber" Style="{StaticResource SelectableText}" FontSize="12.5" Foreground="#0F172A" Margin="0,1,0,8"/>
 
-                        <!-- Rechnungs- / Beleg-Nr. -->
-                        <TextBlock Text="Rechnungs- / Beleg-Nr.:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
-                        <TextBox x:Name="TxtQuickInvoiceNumber" Style="{StaticResource SelectableText}" FontSize="12.5" Foreground="#0F172A" Margin="0,1,0,8"/>
+                            <TextBlock Text="Freigabe &amp; Interne Notiz:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
+                            <TextBox x:Name="TxtQuickApprovalNotes" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#334155" Margin="0,1,0,12"/>
 
-                        <!-- Freigabe & Interne Notiz -->
-                        <TextBlock Text="Freigabe &amp; Interne Notiz:" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
-                        <TextBox x:Name="TxtQuickApprovalNotes" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#334155" Margin="0,1,0,12"/>
+                            <Separator Margin="0,0,0,10"/>
+                            <TextBlock Text="Belege (Doppelklick = Öffnen):" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,6"/>
 
-                        <Separator Margin="0,0,0,10"/>
+                            <ListBox x:Name="ListAttachments" Height="160" MouseDoubleClick="ListAttachments_DoubleClick" Margin="0,0,0,6">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayTitle}" ToolTip="{Binding TooltipInfo}" Padding="3,2" FontSize="12"/>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="Tipp: PDF-Rechnung oder .eml-E-Mail direkt auf eine Buchung ziehen." FontSize="11" Foreground="#64748B" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </ScrollViewer>
 
-                        <!-- Beleg-Liste (nur Anzeige & Doppelklick zum Öffnen) -->
-                        <TextBlock Text="Belege (Doppelklick = Öffnen):" FontWeight="Bold" FontSize="12.5" Margin="0,0,0,6"/>
+                    <!-- TAB 1: Offene Belege (Drag & Drop aufs Grid oder Doppelklick zum Bearbeiten) -->
+                    <Grid x:Name="ViewTabOpenReceipts" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                        <ListBox x:Name="ListAttachments" Height="160" MouseDoubleClick="ListAttachments_DoubleClick" Margin="0,0,0,6">
+                        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="Offene / vorerfasste Belege" FontSize="15" FontWeight="Bold" Foreground="#0F172A"/>
+                            <TextBlock Text="Beleg mit der Maus auf eine Buchung ziehen oder doppelklicken zum Bearbeiten."
+                                       FontSize="11.5" Foreground="#64748B" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <ListBox x:Name="ListSideOpenReceipts" Grid.Row="1" BorderBrush="#CBD5E1" BorderThickness="1"
+                                 PreviewMouseLeftButtonDown="ListSideOpenReceipts_PreviewMouseLeftButtonDown"
+                                 MouseMove="ListSideOpenReceipts_MouseMove"
+                                 MouseDoubleClick="ListSideOpenReceipts_MouseDoubleClick">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding DisplayTitle}" ToolTip="{Binding TooltipInfo}" Padding="3,2" FontSize="12">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#0F172A"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsReplaced}" Value="True">
-                                                        <Setter Property="Foreground" Value="#94A3B8"/>
-                                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <TextBlock Text="{Binding DisplayTitle}" ToolTip="{Binding TooltipInfo}"
+                                               TextWrapping="Wrap" Padding="4,6" FontSize="12" Foreground="#0F172A"/>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="Tipp: PDF-Rechnung oder .eml-E-Mail direkt auf eine Buchung ziehen." FontSize="11" Foreground="#64748B" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </ScrollViewer>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                            <Button Content="🗑️" Width="32" Height="30" Margin="0,0,6,0"
+                                    Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C"
+                                    ToolTip="Markierten offenen Beleg endgültig löschen" Click="BtnSideDeleteOpenReceipt_Click"/>
+                            <Button Content="Bearbeiten..." Height="30" Padding="10,0" Margin="0,0,6,0" Click="BtnSideEditOpenReceipt_Click"/>
+                            <Button Content="🔗 Zuordnen" Height="30" Padding="12,0"
+                                    Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                                    FontWeight="SemiBold" BorderThickness="0" Click="BtnSideAssignOpenReceipt_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
+
+            <!-- Spalte 3: Vertikale Register-Laschen (Visual-Studio-Stil) -->
+            <StackPanel Grid.Column="3" Orientation="Vertical" VerticalAlignment="Top" Margin="0,8,0,0">
+                <Button x:Name="TabLipDetails" Padding="4,12" Margin="0,0,0,4"
+                        Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                        BorderBrush="#CBD5E1" BorderThickness="0,1,1,1" Cursor="Hand"
+                        ToolTip="Schnell-Übersicht anzeigen" Click="TabLipDetails_Click">
+                    <TextBlock Text="Schnell-Übersicht" FontWeight="SemiBold" FontSize="12">
+                        <TextBlock.LayoutTransform>
+                            <RotateTransform Angle="-90"/>
+                        </TextBlock.LayoutTransform>
+                    </TextBlock>
+                </Button>
+
+                <Button x:Name="TabLipOpenReceipts" Padding="4,12" Background="#E2E8F0" Foreground="#334155"
+                        BorderBrush="#CBD5E1" BorderThickness="0,1,1,1" Cursor="Hand"
+                        ToolTip="Offene Belege anzeigen (Drag &amp; Drop auf Buchung)" Click="TabLipOpenReceipts_Click">
+                    <TextBlock x:Name="TxtTabLipOpenReceipts" Text="Offene Belege (0)" FontWeight="SemiBold" FontSize="12">
+                        <TextBlock.LayoutTransform>
+                            <RotateTransform Angle="-90"/>
+                        </TextBlock.LayoutTransform>
+                    </TextBlock>
+                </Button>
+            </StackPanel>
         </Grid>
+
 
         <!-- Zeile 3: Statusleiste -->
         <Border Grid.Row="4" Background="#E2E8F0" Padding="18,0">
