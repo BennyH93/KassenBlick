@@ -69,6 +69,11 @@ public class AppConfig
     public string UserDisplayName { get; set; } = "";
     public bool ShowFinTsDebugLog { get; set; } = false;
     public string ColorTheme { get; set; } = "RotBlauKlassik";
+    public List<RecurringBookingRule> RecurringRules { get; set; } = new();
+
+
+
+
 
 }
 

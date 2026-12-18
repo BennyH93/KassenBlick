@@ -145,4 +145,25 @@ public class SharePointGraphStorage : IStorageProvider
         var resp = await _http.PostAsync(url, content);
         resp.EnsureSuccessStatusCode();
     }
+    /// <summary>Ermittelt die direkte SharePoint-Browser-URL (webUrl) des konfigurierten Zielordners.</summary>
+    /// <summary>Ermittelt die direkte SharePoint-Browser-URL (webUrl) des konfigurierten Zielordners.</summary>
+    public async Task<string?> TryGetRootWebUrlAsync()
+    {
+        try
+        {
+            string url = string.IsNullOrEmpty(_subFolder)
+                ? $"{_driveBaseUrl}/root?$select=webUrl"
+                : $"{_driveBaseUrl}/root:/{EncodeGraphPath(_subFolder)}:?$select=webUrl";
+
+            var resp = await _http.GetAsync(url);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            return doc.RootElement.TryGetProperty("webUrl", out var prop) ? prop.GetString()?.TrimEnd('/') : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

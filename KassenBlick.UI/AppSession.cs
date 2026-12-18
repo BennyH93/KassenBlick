@@ -272,4 +272,52 @@ public static class AppSession
             return false;
         }
     }
+
+    /// <summary>Erzeugt die interaktive HTML-Finanzübersicht und lädt sie in den konfigurierten Zielordner hoch.</summary>
+    public static async Task<bool> ExportInteractiveHtmlReportAsync(bool forceEvenIfUnchanged = false)
+    {
+        string targetFolder = Config.HtmlReportRelativeFolder?.Trim().Trim('/') ?? "";
+        if (string.IsNullOrWhiteSpace(targetFolder) || Repo == null || Storage == null)
+            return false;
+
+        long latestSeq = Repo.GetAllAuditLogs().LastOrDefault()?.SequenceNumber ?? 0;
+        if (!forceEvenIfUnchanged && latestSeq == Config.LastHtmlReportAuditSeq)
+            return false;
+
+        await RefreshStorageTokenIfNeededAsync(interactive: false);
+        int year = DateTime.Today.Year;
+        var allTx = Repo.SearchTransactions(null);
+        var yearTx = allTx.Where(t => t.BookingDate.Year == year).ToList();
+
+        // Nur die kompakten Beleg-Nummern (z. B. B0001) übergeben – ohne Dateipfad/Link
+        var txLinks = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
+        foreach (var tx in yearTx)
+        {
+            var ids = Repo.GetAttachmentsForTransaction(tx.Id)
+                .Where(a => a.Status == AttachmentStatus.Active)
+                .Select(a =>
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(a.RelativeFilePath, @"\b(B\d{3,})\b");
+                    return m.Success ? m.Groups[1].Value : "Beleg";
+                })
+                .Distinct()
+                .ToList();
+            if (ids.Count > 0) txLinks[tx.Id] = ids;
+        }
+
+        string html = KassenBlick.Core.Export.InteractiveHtmlReportBuilder.BuildReportHtml(
+            Config.VereinName, year, Repo.GetAllBankAccountsIncludingInactive(), yearTx, allTx, txLinks);
+
+        string relHtmlPath = $"{targetFolder}/Kassenbericht_{year}_Interaktiv.html";
+        var bom = System.Text.Encoding.UTF8.GetPreamble();
+        var body = System.Text.Encoding.UTF8.GetBytes(html);
+        byte[] payload = new byte[bom.Length + body.Length];
+        Buffer.BlockCopy(bom, 0, payload, 0, bom.Length);
+        Buffer.BlockCopy(body, 0, payload, bom.Length, body.Length);
+
+        await Storage.WriteFileBytesAsync(relHtmlPath, payload);
+        Config.LastHtmlReportAuditSeq = latestSeq;
+        SaveConfig(Config);
+        return true;
+    }
 }

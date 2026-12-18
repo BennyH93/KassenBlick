@@ -53,6 +53,8 @@ public class AuditExportService
         int exportedReplacedFiles = 0;
         var missingFilesLog = new List<string>();
         var usedZipPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Verhindert doppelte Kopien identischer Dauerbelege im ZIP-Archiv
+        var exportedZipPathBySourceKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var txZipLinks = new Dictionary<string, List<string>>();
         var belegMap = new Dictionary<string, string>();
 
@@ -92,11 +94,23 @@ public class AuditExportService
                 EscapeCsv(activeFiles),
                 EscapeCsv(archivedFiles)));
 
-            // 2. Alle verknüpften Belegdateien zuverlässig ins ZIP-Archiv kopieren
+            // 2. Alle verknüpften Belegdateien zuverlässig ins ZIP-Archiv kopieren (Dauerbelege nur 1x pro ZIP)
             foreach (var att in atts)
             {
                 string cleanRelPath = (att.RelativeFilePath ?? "").Replace('\\', '/').TrimStart('/');
                 if (string.IsNullOrWhiteSpace(cleanRelPath)) continue;
+
+                string sourceKey = $"{att.Status}|{cleanRelPath}";
+                if (exportedZipPathBySourceKey.TryGetValue(sourceKey, out string? alreadyExportedZipPath))
+                {
+                    if (att.Status == AttachmentStatus.Active)
+                    {
+                        if (!txZipLinks.ContainsKey(tx.Id)) txZipLinks[tx.Id] = new List<string>();
+                        if (!txZipLinks[tx.Id].Contains(alreadyExportedZipPath, StringComparer.OrdinalIgnoreCase))
+                            txZipLinks[tx.Id].Add(alreadyExportedZipPath);
+                    }
+                    continue;
+                }
 
                 try
                 {
@@ -110,6 +124,8 @@ public class AuditExportService
                         var entry = zip.CreateEntry(zipEntryPath);
                         using var entryStream = entry.Open();
                         await entryStream.WriteAsync(bytes);
+
+                        exportedZipPathBySourceKey[sourceKey] = zipEntryPath;
 
                         if (att.Status == AttachmentStatus.Active)
                         {
@@ -199,6 +215,32 @@ public class AuditExportService
         }
 
         await WriteTextEntryAsync(zip, "Pruefbericht_Uebersicht.txt", overviewReport.ToString());
+
+        // Hinweisdatei für den Kassenprüfer im Hauptverzeichnis des ZIP-Archivs ablegen
+        var readmeEntry = zip.CreateEntry("ReadMeFirst.txt", CompressionLevel.Optimal);
+        using (var readmeWriter = new StreamWriter(readmeEntry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
+        {
+            readmeWriter.WriteLine($"KASSENPRÜFUNGS-PAKET – {vereinName.ToUpperInvariant()} (JAHR {year})");
+            readmeWriter.WriteLine("==========================================================================");
+            readmeWriter.WriteLine();
+            readmeWriter.WriteLine("WICHTIGER HINWEIS ZUR VERWENDUNG DIESES ARCHIVS:");
+            readmeWriter.WriteLine();
+            readmeWriter.WriteLine("1. Bitte entpacken Sie dieses ZIP-Archiv zuerst vollständig in einen Ordner");
+            readmeWriter.WriteLine("   (Rechtsklick auf die ZIP-Datei -> 'Alle extrahieren...').");
+            readmeWriter.WriteLine("   Wenn Sie die HTML-Datei direkt aus der ZIP-Vorschau öffnen, kann Ihr");
+            readmeWriter.WriteLine("   Browser die verknüpften PDF-Belege nicht finden.");
+            readmeWriter.WriteLine();
+            readmeWriter.WriteLine("2. Bitte lassen Sie die Ordnerstruktur unverändert zusammen:");
+            readmeWriter.WriteLine($"   - Kassenbericht_{year}_Interaktiv.html  (Interaktive Übersicht mit Beleg-Links)");
+            readmeWriter.WriteLine("   - Belege_Aktiv/                       (Alle gültigen Original-Belege)");
+            readmeWriter.WriteLine("   - Belege_Archiviert_Ersetzt/          (Stornierte / ersetzte Beleg-Versionen)");
+            readmeWriter.WriteLine($"   - Pruefliste_<Konto>_{year}.pdf          (Druckbare Prüflisten zum Abhaken)");
+            readmeWriter.WriteLine("   - Pruefdaten_und_Logs/                (CSV-Export & lückenloses Audit-Protokoll)");
+            readmeWriter.WriteLine();
+            readmeWriter.WriteLine("   Werden Dateien verschoben oder umbenannt, funktionieren die direkten");
+            readmeWriter.WriteLine("   Beleg-Links (B0001, B0002, ...) im HTML-Kassenbericht nicht mehr.");
+        }
+
 
         // 4b. Technisches Änderungsprotokoll (Punkt 3 im Unterordner Pruefdaten_und_Logs/)
         var logReport = new StringBuilder();

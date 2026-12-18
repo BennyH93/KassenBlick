@@ -16,6 +16,8 @@ public partial class SettingsWindow : Window
     private bool _hasSavedChanges;
     private bool _isDirty;
     private bool _isInitializing = true;
+    private readonly ObservableCollection<RecurringBookingRule> _recurringRules = new();
+
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
@@ -132,6 +134,10 @@ public partial class SettingsWindow : Window
         foreach (var a in AppSession.Repo!.GetAllBankAccountsIncludingInactive().OrderBy(x => x.SortOrder))
             _accounts.Add(a);
         GridAccounts.ItemsSource = _accounts;
+
+        _recurringRules.Clear();
+        foreach (var r in cfg.RecurringRules) _recurringRules.Add(r);
+        ListRecurringRules.ItemsSource = _recurringRules;
 
         UpdatePathPreview(null, null);
     }
@@ -472,6 +478,8 @@ public partial class SettingsWindow : Window
             .ToList();
         cfg.Categories = _categories.ToList();
         cfg.ShowFinTsDebugLog = ChkShowFinTsDebugLog.IsChecked == true;
+        cfg.RecurringRules = _recurringRules.ToList();
+
 
         if (CmbColorTheme.SelectedItem is ColorThemeDefinition selectedTheme)
             cfg.ColorTheme = selectedTheme.Id;
@@ -607,4 +615,56 @@ public partial class SettingsWindow : Window
             if (!_isInitializing) _isDirty = true;
         }
     }
+    private void BtnAddRecurringRule_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new RecurringRuleDialog() { Owner = this };
+        if (dlg.ShowDialog() == true) { _recurringRules.Add(dlg.Rule); _isDirty = true; }
+    }
+
+    private void BtnEditRecurringRule_Click(object sender, RoutedEventArgs e)
+    {
+        // Doppeltes Auslösen bei ListBox.MouseDoubleClick abfangen
+        if (e is System.Windows.Input.MouseButtonEventArgs mb)
+        {
+            if (mb.Handled) return;
+            mb.Handled = true;
+        }
+
+        if (ListRecurringRules.SelectedItem is not RecurringBookingRule rule) return;
+        var dlg = new RecurringRuleDialog(existingRule: rule) { Owner = this };
+        if (dlg.ShowDialog() == true)
+        {
+            if (dlg.ReplacedOldRule != null) _recurringRules.Add(dlg.Rule);
+            ListRecurringRules.Items.Refresh();
+            _isDirty = true;
+        }
+    }
+
+
+    private void BtnDeleteRecurringRule_Click(object sender, RoutedEventArgs e)
+    {
+        if (ListRecurringRules.SelectedItem is not RecurringBookingRule rule) return;
+        if (MessageBox.Show($"Regel '{rule.Name}' wirklich löschen?", "Regel löschen", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        { _recurringRules.Remove(rule); _isDirty = true; }
+    }
+
+    private async void BtnRunRecurringRulesNow_Click(object sender, RoutedEventArgs e)
+    {
+        AppSession.Config.RecurringRules = _recurringRules.ToList();
+        int count = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+            AppSession.Repo!.SearchTransactions(null), AppSession.Config, AppSession.Repo!, AppSession.CurrentActor);
+        if (count > 0 && AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+        MessageBox.Show($"Regeln geprüft: {count} offene Buchung(en) wurden automatisch ergänzt.", "Daueraufträge angewendet", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+    private async void BtnExportHtmlNow_Click(object sender, RoutedEventArgs e)
+    {
+        AppSession.Config.HtmlReportRelativeFolder = TxtHtmlReportFolder.Text.Trim();
+        AppSession.SaveConfig(AppSession.Config);
+        bool ok = await AppSession.ExportInteractiveHtmlReportAsync(forceEvenIfUnchanged: true);
+        MessageBox.Show(ok
+            ? "Die interaktive HTML-Finanzübersicht (inkl. Beleg-Links) wurde erfolgreich neu erzeugt und hochgeladen!"
+            : "Bitte zuerst einen gültigen Zielordner für die HTML-Übersicht eintragen.",
+            "HTML-Übersicht", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
 }

@@ -216,7 +216,8 @@ public partial class KasseRepository
             cfg.DocumentTypes,
             cfg.Departments,
             cfg.DepartmentItems,
-            cfg.Categories
+            cfg.Categories,
+            cfg.RecurringRules
         };
         string json = System.Text.Json.JsonSerializer.Serialize(shared);
 
@@ -256,6 +257,7 @@ public partial class KasseRepository
         if (loaded.Departments?.Count > 0) cfg.Departments = loaded.Departments;
         if (loaded.DepartmentItems?.Count > 0) cfg.DepartmentItems = loaded.DepartmentItems;
         if (loaded.Categories?.Count > 0) cfg.Categories = loaded.Categories;
+        if (loaded.RecurringRules != null) cfg.RecurringRules = loaded.RecurringRules;
         return true;
     }
 
@@ -318,6 +320,44 @@ public partial class KasseRepository
             UploadedAt = r.IsDBNull(11) ? DateTime.UtcNow : DateTime.Parse(r.GetString(11)),
             UploadedBy = r.IsDBNull(12) ? "" : r.GetString(12)
         };
+    }
+    public ReceiptAttachment? FindAttachmentById(string attachmentId)
+    {
+        if (string.IsNullOrWhiteSpace(attachmentId)) return null;
+        using var conn = _db.CreateOpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM ReceiptAttachments WHERE Id = @id LIMIT 1;";
+        cmd.Parameters.AddWithValue("@id", attachmentId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+
+        return new ReceiptAttachment
+        {
+            Id = r["Id"]?.ToString() ?? "",
+            TransactionId = r["TransactionId"]?.ToString() ?? "",
+            RelativeFilePath = r["RelativeFilePath"]?.ToString() ?? "",
+            OriginalFileName = r["OriginalFileName"]?.ToString() ?? "",
+            DocumentType = r["DocumentType"]?.ToString() ?? "",
+            FileSha256Hash = r["FileSha256Hash"]?.ToString() ?? "",
+            FileSizeBytes = r["FileSizeBytes"] != DBNull.Value ? Convert.ToInt64(r["FileSizeBytes"]) : 0L,
+            ExtractedFullText = r["ExtractedFullText"]?.ToString() ?? "",
+            Status = r["Status"] != DBNull.Value ? (AttachmentStatus)Convert.ToInt32(r["Status"]) : AttachmentStatus.Active,
+            UploadedBy = r["UploadedBy"]?.ToString() ?? ""
+        };
+    }
+
+    /// <summary>Sucht den zuletzt archivierten Beleg anhand seines gespeicherten Dateinamens.</summary>
+    public ReceiptAttachment? FindLatestAttachmentByStoredFileName(string storedFileName)
+    {
+        if (string.IsNullOrWhiteSpace(storedFileName)) return null;
+
+        using var conn = _db.CreateOpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT Id FROM ReceiptAttachments WHERE RelativeFilePath LIKE @pattern ORDER BY UploadedAt DESC LIMIT 1;";
+        cmd.Parameters.AddWithValue("@pattern", $"%{storedFileName}");
+
+        var id = cmd.ExecuteScalar()?.ToString();
+        return string.IsNullOrWhiteSpace(id) ? null : FindAttachmentById(id);
     }
 }
 

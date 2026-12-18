@@ -93,6 +93,8 @@ public partial class MainWindow : Window
             }
 
             var res = await AppSession.Sync.PullBeforeOpenAsync();
+            await AppSession.ExportInteractiveHtmlReportAsync(forceEvenIfUnchanged: true);
+
             if (res.HasConflict)
             {
                 _syncTimer.Stop();
@@ -255,6 +257,14 @@ public partial class MainWindow : Window
     {
         if (_selectedAccount == null) return;
         string? query = string.IsNullOrWhiteSpace(TxtSearch.Text) ? null : TxtSearch.Text;
+
+        int autoMatched = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+            AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null),
+            AppSession.Config,
+            AppSession.Repo!,
+            AppSession.CurrentActor);
+        if (autoMatched > 0 && AppSession.Sync != null)
+            _ = AppSession.Sync.PushAfterSaveAsync();
 
         // Alle Buchungen des Kontos chronologisch absteigend laden, um den laufenden Saldo exakt vom CurrentBalance rückwärts zu berechnen
         var allAccountTx = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null)
@@ -666,7 +676,17 @@ public partial class MainWindow : Window
                 BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FCA5A5"))
             };
             var btnAll = new Button { Content = "Alle der Reihe nach", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
-            var btnOne = new Button { Content = "Ausgewählten Beleg erfassen", Height = 34, Padding = new Thickness(14, 0, 14, 0), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")), Foreground = Brushes.White, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0), IsDefault = true };
+            var btnOne = new Button
+            {
+                Content = "Ausgewählten Beleg erfassen",
+                Height = 34,
+                Padding = new Thickness(14, 0, 14, 0),
+                FontWeight = FontWeights.Bold,
+                BorderThickness = new Thickness(0),
+                IsDefault = true
+            };
+            btnOne.SetResourceReference(Control.BackgroundProperty, "ThemePrimaryBrush");
+            btnOne.SetResourceReference(Control.ForegroundProperty, "ThemePrimaryForegroundBrush");
 
             btnDeleteInbox.Click += async (_, _) =>
             {
@@ -1167,46 +1187,14 @@ public partial class MainWindow : Window
 
         try
         {
-            await AppSession.RefreshStorageTokenIfNeededAsync(interactive: false);
-            int year = DateTime.Today.Year;
-            var allTx = AppSession.Repo.SearchTransactions(null);
-            var yearTx = allTx.Where(t => t.BookingDate.Year == year).ToList();
-
-            int depth = string.IsNullOrEmpty(targetFolder) ? 0 : targetFolder.Split('/').Length;
-            string upPrefix = string.Concat(Enumerable.Repeat("../", depth));
-
-            var txLinks = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
-            foreach (var tx in yearTx)
-            {
-                var active = AppSession.Repo.GetAttachmentsForTransaction(tx.Id)
-                    .Where(a => a.Status == AttachmentStatus.Active)
-                    .Select(a => upPrefix + a.RelativeFilePath.Replace('\\', '/').TrimStart('/'))
-                    .ToList();
-                if (active.Count > 0) txLinks[tx.Id] = active;
-            }
-
-            string html = KassenBlick.Core.Export.InteractiveHtmlReportBuilder.BuildReportHtml(
-                AppSession.Config.VereinName, year, AppSession.Repo.GetAllBankAccountsIncludingInactive(), yearTx, allTx, txLinks);
-
-            string relHtmlPath = string.IsNullOrEmpty(targetFolder)
-                ? $"Kassenbericht_{year}_Interaktiv.html"
-                : $"{targetFolder}/Kassenbericht_{year}_Interaktiv.html";
-
-            var bom = System.Text.Encoding.UTF8.GetPreamble();
-            var body = System.Text.Encoding.UTF8.GetBytes(html);
-            byte[] payload = new byte[bom.Length + body.Length];
-            Buffer.BlockCopy(bom, 0, payload, 0, bom.Length);
-            Buffer.BlockCopy(body, 0, payload, bom.Length, body.Length);
-
-            await AppSession.Storage.WriteFileBytesAsync(relHtmlPath, payload);
-            AppSession.Config.LastHtmlReportAuditSeq = latestSeq;
-            AppSession.SaveConfig(AppSession.Config);
+            await AppSession.ExportInteractiveHtmlReportAsync(forceEvenIfUnchanged: false);
         }
         catch { /* Offline beim Schließen darf das Beenden nie blockieren */ }
         finally
         {
             Close();
         }
+
     }
 
 }

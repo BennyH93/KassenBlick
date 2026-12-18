@@ -77,11 +77,13 @@ public static class InteractiveHtmlReportBuilder
         var journalRows = yearTransactions.Select(tx =>
         {
             var links = txBelegLinks.TryGetValue(tx.Id, out var f) ? f : new List<string>();
-            var belegInfos = links.Select(path =>
+            var belegInfos = links.Select(raw =>
             {
-                string fileName = System.IO.Path.GetFileName(path);
+                bool hasLink = raw.Contains('/') || raw.Contains('\\') || raw.Contains('.');
+                string fileName = System.IO.Path.GetFileName(raw);
                 var m = Regex.Match(fileName, @"\b(B\d{3,})\b");
-                return new { path, fileName, belegId = m.Success ? m.Groups[1].Value : "" };
+                string bId = m.Success ? m.Groups[1].Value : "";
+                return new { path = hasLink ? raw : "", fileName = hasLink ? fileName : "", belegId = bId };
             }).ToList();
 
             return new
@@ -286,13 +288,21 @@ function renderJournal() {
   const selAcc = document.getElementById('selAccount').value;
   const rows = DATA.journal.filter(r => (selAcc === '__ALL__' || r.account === selAcc) && (!q || `#${String(r.nr).padStart(3,'0')} ${r.date} ${r.account} ${r.partner} ${r.purpose} ${r.cat} ${r.dept} ${r.invNo||''} ${(r.belege||[]).map(b=>b.belegId+' '+b.fileName).join(' ')}`.toLowerCase().includes(q)));
   rows.sort((a,b) => {
-  const val = r => sortKey==='date' ? r.date.split('.').reverse().join('') : sortKey==='out' ? (r.amount<0?-r.amount:-1) : sortKey==='in' ? (r.amount>0?r.amount:-1) : (r[sortKey]??'');
-  const va = val(a), vb = val(b);
-  return va < vb ? -sortDir : va > vb ? sortDir : (b.nr - a.nr);
-});
+    const val = r => sortKey==='date' ? r.date.split('.').reverse().join('') : sortKey==='out' ? (r.amount<0?-r.amount:-1) : sortKey==='in' ? (r.amount>0?r.amount:-1) : (r[sortKey]??'');
+    const va = val(a), vb = val(b);
+    return va < vb ? -sortDir : va > vb ? sortDir : (b.nr - a.nr);
+  });
 
   document.getElementById('tbJournal').innerHTML = rows.map(r => {
-    const links = (r.belege && r.belege.length) ? r.belege.map(b => `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank">${b.belegId ? `<span class="beleg-id">${b.belegId}</span>` : ''}${b.fileName}</a>`).join('<br>') : '—';
+    const links = (r.belege && r.belege.length) ? r.belege.map(b => {
+            if (b.path) {
+        return `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank" title="${b.fileName}"><span class="beleg-id" style="margin-right:0;">${b.belegId || b.fileName}</span></a>`;
+      }
+      if (b.path) {
+        return `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank" title="${b.fileName}"><span class="beleg-id" style="margin-right:0;">${b.belegId || b.fileName}</span></a>`;
+      }
+      return `<span class="beleg-badge" style="cursor:default;"><span class="beleg-id" style="margin-right:0;">${b.belegId || 'Beleg'}</span></span>`;
+    }).join(' ') : '—';
     const inv = r.invNo ? `<div style="font-size:11px;color:#64748b;">Re-Nr.: ${r.invNo}</div>` : '';
     const outStr = r.amount < 0 ? fmt(Math.abs(r.amount)) : '';
     const inStr = r.amount > 0 ? fmt(r.amount) : '';
@@ -300,6 +310,7 @@ function renderJournal() {
   }).join('');
   applyColVisibility();
 }
+
 
 initAccountDropdown();
 render();

@@ -344,17 +344,45 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
                     <StackPanel>
                         <TextBlock Text="Administration &amp; Diagnose" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10"/>
+                        
+                        <Button Content="🌐 HTML-Übersicht jetzt neu erzeugen" Height="30" Padding="12,0" Margin="0,6,0,0"
+                                HorizontalAlignment="Left" Click="BtnExportHtmlNow_Click"/>
 
                         <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
                             <StackPanel>
                                 <CheckBox x:Name="ChkShowFinTsDebugLog" Content="Debug-Modus: Technisches Übertragungsprotokoll nach Bankabruf anzeigen"
                                               FontWeight="SemiBold" Foreground="#0F172A"/>
                                 <TextBlock Text="Wenn deaktiviert (Standard), erscheint nach dem Bankabruf nur eine kompakte Erfolgsmeldung."
-                                               FontSize="11.5" Foreground="#64748B" Margin="22,4,0,0" TextWrapping="Wrap"/>
+                                               FontSize="11.5" Foreground="#64748B" Margin="22,4,0,0" TextWrapping="Wrap"/>                                
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+            
+            <!-- TAB 6: Daueraufträge -->
+            <TabItem Header="🔁 Daueraufträge">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ThemeAccentTextBrush}"
+                               Text="Wiederkehrende Buchungen (z. B. Miete, Strom, Beiträge) werden anhand von IBAN und optionalem Platzhalter-Muster (* / ?) im Verwendungszweck automatisch kategorisiert und freigegeben."/>
+                    <ListBox x:Name="ListRecurringRules" Grid.Row="1" DisplayMemberPath="DisplaySummary"
+                             MouseDoubleClick="BtnEditRecurringRule_Click"/>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="+ Neue Regel" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                                FontWeight="Bold" BorderThickness="0" Click="BtnAddRecurringRule_Click"/>
+                        <Button Content="Bearbeiten" Height="32" Padding="12,0" Margin="0,0,8,0" Click="BtnEditRecurringRule_Click"/>
+                        <Button Content="Löschen" Height="32" Padding="12,0" Margin="0,0,8,0" Click="BtnDeleteRecurringRule_Click"/>
+                        <Button Content="▶ Jetzt auf offene Buchungen anwenden" Height="32" Padding="12,0"
+                                Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}"
+                                Foreground="{DynamicResource ThemeAccentTextBrush}" FontWeight="SemiBold" Click="BtnRunRecurringRulesNow_Click"/>
+                    </StackPanel>
+                </Grid>
             </TabItem>
         </TabControl>
 

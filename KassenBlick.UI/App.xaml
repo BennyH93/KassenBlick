@@ -24,6 +24,32 @@
             <Setter Property="FontFamily" Value="Segoe UI"/>
         </Style>
 
+        <!-- Alle ScrollBars -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="MinWidth" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="1,2">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#94A3B8" CornerRadius="3.5" Opacity="0.65"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Alle Standard-Buttons mit weichen runden Ecken & leichtem Hover -->
         <Style TargetType="{x:Type Button}">
             <Setter Property="VerticalContentAlignment" Value="Center"/>

@@ -514,4 +514,67 @@ public partial class TransactionDetailWindow : Window
     }
 
     private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+    private async void BtnSaveAsRecurringRule_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_tx.PartnerIban))
+        {
+            MessageBox.Show("Diese Buchung enthält keine IBAN. Dauerauftrags-Regeln benötigen eine IBAN zur eindeutigen Erkennung.",
+                "Keine IBAN vorhanden", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        // Aktuelle Formularwerte als Vorschau-Buchung aufbereiten
+        var previewTx = new TransactionEntry
+        {
+            PartnerName = _tx.PartnerName,
+            PartnerIban = _tx.PartnerIban,
+            Purpose = _tx.Purpose,
+            Amount = _tx.Amount,
+            Department = CmbDepartments.SelectedItem as string ?? _tx.Department,
+            CategoryId = (CmbCategories.SelectedItem as BookingCategory)?.Id ?? _tx.CategoryId,
+            ApprovedBy = TxtApprovedBy.Text.Trim(),
+            InternalNotes = TxtNotes.Text.Trim()
+        };
+
+        // Prüfen, ob bereits eine aktive Regel auf diese Buchung passt (oder zur IBAN existiert)
+        var existingRule = KassenBlick.Core.Services.RecurringRuleMatcher.FindMatchingRule(previewTx, AppSession.Config.RecurringRules)
+            ?? AppSession.Config.RecurringRules.FirstOrDefault(r => r.IsActive &&
+                KassenBlick.Core.Services.RecurringRuleMatcher.NormalizeIban(r.MatchIban) ==
+                KassenBlick.Core.Services.RecurringRuleMatcher.NormalizeIban(previewTx.PartnerIban));
+
+        var currentAttachments = AppSession.Repo!.GetAttachmentsForTransaction(_tx.Id);
+        var dlg = new RecurringRuleDialog(existingRule: existingRule, seedTransaction: previewTx, seedAttachments: currentAttachments) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+
+        // Falls eine neue Regel angelegt oder eine bestehende Regel ersetzt wurde, zur Liste hinzufügen
+        if (existingRule == null || dlg.ReplacedOldRule != null)
+            AppSession.Config.RecurringRules.Add(dlg.Rule);
+
+        AppSession.Repo.SaveSharedOrgSettings(AppSession.Config, AppSession.CurrentActor);
+        AppSession.SaveConfig(AppSession.Config);
+
+        int applied = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+            AppSession.Repo.SearchTransactions(null), AppSession.Config, AppSession.Repo, AppSession.CurrentActor);
+
+        if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+
+        string actionInfo = dlg.ReplacedOldRule != null
+            ? $"Die bisherige Regel '{dlg.ReplacedOldRule.Name}' wurde deaktiviert und durch '{dlg.Rule.Name}' ersetzt."
+            : existingRule != null
+                ? $"Die bestehende Regel '{dlg.Rule.Name}' wurde aktualisiert."
+                : $"Die neue Dauerauftrags-Regel '{dlg.Rule.Name}' wurde gespeichert.";
+
+        MessageBox.Show(
+            $"{actionInfo}\n\n" +
+            $"• Neue Umsätze beim Bankabruf werden automatisch erkannt.\n" +
+            $"• Auf bestehende offene Buchungen angewendet: {applied} Treffer.",
+            "Dauerauftrags-Regel gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
+
+        if (applied > 0)
+        {
+            HasChanges = true;
+            RefreshAttachmentsAndHistory();
+        }
+    }
+
 }
