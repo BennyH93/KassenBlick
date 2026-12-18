@@ -494,8 +494,8 @@ public partial class MainWindow : Window
     {
         if (targetTx.Status == BookingStatus.Locked)
         {
-            MessageBox.Show("Diese Buchung ist bereits festgeschrieben und kann keinen neuen Beleg mehr erhalten.",
-                "Buchung festgeschrieben", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Diese Buchung ist bereits abgelegt und kann keinen neuen Beleg mehr erhalten.",
+                "Buchung abgelegt", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -510,12 +510,23 @@ public partial class MainWindow : Window
                 return;
         }
 
-        await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, targetTx, AppSession.CurrentActor);
-        if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+        try
+        {
+            await AppSession.RefreshStorageTokenIfNeededAsync();
+            string? warning = await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, targetTx, AppSession.CurrentActor);
+            if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
 
-        ReloadTransactions();
-        await RefreshReceiptCountersAsync();
-        TxtStatusBar.Text = $"✔ Beleg '{att.StoredFileName}' zugeordnet.";
+            ReloadTransactions();
+            await RefreshReceiptCountersAsync();
+            TxtStatusBar.Text = $"✔ Beleg '{att.StoredFileName}' zugeordnet.";
+
+            if (!string.IsNullOrWhiteSpace(warning))
+                MessageBox.Show(warning, "Hinweis zum Beleg-Archiv", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Zuordnung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
 
@@ -714,6 +725,9 @@ public partial class MainWindow : Window
 
     private EmlImportChoice AskEmlImportChoice(KassenBlick.Core.Documents.ExtractedDocumentInfo emlInfo, string fileName)
     {
+        var primaryBg = (Brush)(Application.Current.TryFindResource("ThemePrimaryBrush") ?? Brushes.Navy);
+        var primaryFg = (Brush)(Application.Current.TryFindResource("ThemePrimaryForegroundBrush") ?? Brushes.White);
+
         var win = new Window
         {
             Title = $"E-Mail-Freigabe prüfen – {fileName}",
@@ -775,8 +789,8 @@ public partial class MainWindow : Window
                 Height = 34,
                 Padding = new Thickness(12, 0, 12, 0),
                 Margin = new Thickness(6, 4, 0, 0),
-                Background = primary ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F766E")) : Brushes.White,
-                Foreground = primary ? Brushes.White : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A")),
+                Background = primary ? primaryBg : Brushes.White,
+                Foreground = primary ? primaryFg : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A")),
                 FontWeight = primary ? FontWeights.Bold : FontWeights.SemiBold,
                 BorderThickness = primary ? new Thickness(0) : new Thickness(1)
             };
@@ -821,6 +835,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private static readonly System.Collections.Generic.HashSet<string> SupportedReceiptExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf", ".xml", ".jpg", ".jpeg", ".png", ".bmp", ".txt", ".csv", ".eml"
+    };
+
     private async Task<bool> ProcessFileInteractiveAsync(string filePath, TransactionEntry? fixedTransaction, string? inboxRelativePath)
     {
         bool isEml = Path.GetExtension(filePath).Equals(".eml", StringComparison.OrdinalIgnoreCase);
@@ -836,33 +855,46 @@ public partial class MainWindow : Window
             if (choice == EmlImportChoice.Cancel)
                 return false;
 
-            if (choice is EmlImportChoice.EmailAndAttachments or EmlImportChoice.EmailOnly)
-            {
-                string? tempMailPdf = null;
-                try
-                {
-                    tempMailPdf = await EmailToPdfConverter.ConvertEmlToCleanPdfAsync(filePath);
-                    var emlDlg = new ReceiptCaptureWindow(tempMailPdf, fixedTransaction, inboxRelativePath: null) { Owner = this };
-                    emlDlg.ShowDialog();
-                    if (!emlDlg.WasArchived) return false;
-                }
-                finally
-                {
-                    if (!string.IsNullOrEmpty(tempMailPdf) && File.Exists(tempMailPdf))
-                        File.Delete(tempMailPdf);
-                }
-            }
+            var unsupportedFiles = new System.Collections.Generic.List<string>();
+            var archivedNamesForMailPdf = new System.Collections.Generic.List<string>();
+            bool abortedByUser = false;
 
             if (choice is EmlImportChoice.AttachmentsOnly or EmlImportChoice.EmailAndAttachments)
             {
                 foreach (var att in emlInfo.EmbeddedAttachments)
                 {
+                    string ext = Path.GetExtension(att.FileName);
+                    if (string.IsNullOrWhiteSpace(ext) || !SupportedReceiptExtensions.Contains(ext))
+                    {
+                        unsupportedFiles.Add(att.FileName);
+                        archivedNamesForMailPdf.Add($"{att.FileName} (nicht unterstützt)");
+                        continue;
+                    }
+
                     string tempAtt = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}_{att.FileName}");
                     try
                     {
                         await File.WriteAllBytesAsync(tempAtt, att.Content);
                         var attDlg = new ReceiptCaptureWindow(tempAtt, fixedTransaction, inboxRelativePath: null) { Owner = this };
+                        attDlg.EnableDiscardMode();
                         attDlg.ShowDialog();
+
+                        if (attDlg.WasArchived)
+                        {
+                            string finalName = string.IsNullOrWhiteSpace(attDlg.ArchivedStoredFileName)
+                                ? att.FileName
+                                : attDlg.ArchivedStoredFileName;
+                            archivedNamesForMailPdf.Add(finalName);
+                        }
+                        else if (attDlg.WasDiscarded)
+                        {
+                            archivedNamesForMailPdf.Add($"{att.FileName} (verworfen)");
+                        }
+                        else
+                        {
+                            abortedByUser = true;
+                            break;
+                        }
                     }
                     finally
                     {
@@ -871,13 +903,57 @@ public partial class MainWindow : Window
                 }
             }
 
+            if (abortedByUser)
+            {
+                TxtStatusBar.Text = "Vorgang abgebrochen – E-Mail bleibt in der Ablage erhalten (bereits gespeicherte Anhänge wurden archiviert).";
+                return false;
+            }
+
+            if (choice is EmlImportChoice.EmailAndAttachments or EmlImportChoice.EmailOnly)
+            {
+                string? tempMailPdf = null;
+                try
+                {
+                    tempMailPdf = await EmailToPdfConverter.ConvertEmlToCleanPdfAsync(filePath, archivedNamesForMailPdf);
+                    var emlDlg = new ReceiptCaptureWindow(tempMailPdf, fixedTransaction, inboxRelativePath: null) { Owner = this };
+                    emlDlg.ShowDialog();
+                    if (!emlDlg.WasArchived)
+                    {
+                        TxtStatusBar.Text = "E-Mail-Erfassung abgebrochen – E-Mail bleibt in der Ablage erhalten.";
+                        return false;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Die E-Mail konnte nicht als PDF aufbereitet werden:\n\n{ex.Message}",
+                        "Fehler bei E-Mail-PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+                finally
+                {
+                    if (!string.IsNullOrEmpty(tempMailPdf) && File.Exists(tempMailPdf))
+                        File.Delete(tempMailPdf);
+                }
+            }
+
+            if (unsupportedFiles.Count > 0)
+            {
+                MessageBox.Show(
+                    "Hinweis: Folgende Anhänge der E-Mail haben ein nicht unterstütztes Dateiformat und konnten nicht verwertet werden:\n\n• " +
+                    string.Join("\n• ", unsupportedFiles) +
+                    "\n\n(Unterstützt werden: PDF, XML/XRechnung, JPG, PNG, BMP, TXT, CSV)",
+                    "Nicht verwertbare Anhänge übersprungen",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+
             if (!string.IsNullOrWhiteSpace(inboxRelativePath) && AppSession.Storage != null)
             {
                 await AppSession.Storage.DeleteFileAsync(inboxRelativePath);
                 AppSession.Repo?.AppendAuditEntry(AppSession.CurrentActor, "E-Mail aus Ablage verarbeitet", "Inbox", inboxRelativePath, Path.GetFileName(inboxRelativePath));
             }
 
-            TxtStatusBar.Text = $"✔ E-Mail '{Path.GetFileName(filePath)}' als PDF verarbeitet.";
+            TxtStatusBar.Text = $"✔ E-Mail '{Path.GetFileName(filePath)}' vollständig verarbeitet.";
             return true;
         }
 
@@ -887,7 +963,6 @@ public partial class MainWindow : Window
             TxtStatusBar.Text = $"✔ Beleg '{Path.GetFileName(filePath)}' geprüft & archiviert.";
         return dlg.WasArchived || dlg.WasSkipped;
     }
-
 
     private async void BtnOpenUnassignedReceipts_Click(object sender, RoutedEventArgs e)
     {

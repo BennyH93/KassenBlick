@@ -170,28 +170,42 @@
                     <!-- Modus A: Direkt einer bereits geöffneten Buchung anhängen -->
                     <Grid x:Name="PanelActionsFixedTx">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="Abbrechen" Height="38" Click="BtnCancel_Click"/>
-                        <Button Grid.Column="2" Content="✔ Beleg prüfen &amp; an Buchung anhängen" Height="38" Padding="16,0" IsDefault="True"
-                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnSaveToFixedTx_Click"/>
+                        <Button x:Name="BtnDiscardFixed" Grid.Column="0" Content="Verwerfen" Height="38" Padding="12,0"
+                                Visibility="Collapsed" Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C"
+                                ToolTip="Diesen Anhang dauerhaft ignorieren / nicht übernehmen" Click="BtnDiscard_Click"/>
+                        <Button Grid.Column="2" Content="Abbrechen" Height="38" Padding="14,0" Click="BtnCancel_Click"/>
+                        <Button Grid.Column="4" Content="✔ Beleg prüfen &amp; an Buchung anhängen" Height="38" Padding="16,0" IsDefault="True"
+                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                                FontWeight="Bold" BorderThickness="0" Click="BtnSaveToFixedTx_Click"/>
                     </Grid>
 
                     <!-- Modus B: Aus überwachter Ablage oder offenen Belegen -->
                     <StackPanel x:Name="PanelActionsInbox" Visibility="Collapsed">
                         <Button Content="🔗 Einer bestehenden Buchung zuordnen &amp; archivieren..." Height="38" Margin="0,0,0,6"
-                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}" FontWeight="Bold" BorderThickness="0" Click="BtnAssignToTxFromInbox_Click"/>
+                                Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
+                                FontWeight="Bold" BorderThickness="0" Click="BtnAssignToTxFromInbox_Click"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Speichern" Height="34" Padding="14,0"
-                                    Background="{DynamicResource ThemeSaveBrush}" Foreground="{DynamicResource ThemeSoftBgBrush}" FontWeight="SemiBold" Click="BtnPreCapture_Click"/>
-                            <Button Grid.Column="2" Content="Abbrechen" Height="34" Padding="14,0" Click="BtnCancel_Click"/>
+                            <Button Grid.Column="0" Content="Speichern (als offener Beleg)" Height="34" Padding="14,0"
+                                    Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}"
+                                    Foreground="{DynamicResource ThemeAccentTextBrush}" FontWeight="SemiBold" Click="BtnPreCapture_Click"/>
+                            <Button x:Name="BtnDiscardInbox" Grid.Column="2" Content="Verwerfen" Height="34" Padding="12,0"
+                                    Visibility="Collapsed" Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C"
+                                    ToolTip="Diesen Anhang dauerhaft ignorieren / nicht übernehmen" Click="BtnDiscard_Click"/>
+                            <Button Grid.Column="4" Content="Abbrechen / Später" Height="34" Padding="12,0"
+                                    ToolTip="Vorgang abbrechen – E-Mail bleibt in der Ablage erhalten" Click="BtnCancel_Click"/>
                         </Grid>
                     </StackPanel>
                 </StackPanel>

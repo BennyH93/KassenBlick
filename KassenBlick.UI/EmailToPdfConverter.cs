@@ -1,8 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -12,7 +13,7 @@ namespace KassenBlick.UI;
 
 public static class EmailToPdfConverter
 {
-    public static async Task<string> ConvertEmlToCleanPdfAsync(string emlFilePath)
+    public static async Task<string> ConvertEmlToCleanPdfAsync(string emlFilePath, IReadOnlyList<string>? archivedAttachmentNames = null)
     {
         var message = MimeMessage.Load(emlFilePath);
 
@@ -21,16 +22,18 @@ public static class EmailToPdfConverter
         string date = message.Date.ToLocalTime().ToString("dd.MM.yyyy HH:mm") + " Uhr";
         string subject = string.IsNullOrWhiteSpace(message.Subject) ? "(Kein Betreff)" : message.Subject;
 
-        var attachmentNames = message.Attachments
-            .OfType<MimePart>()
-            .Select(a => a.FileName)
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .ToList();
+        IReadOnlyList<string> displayAttachments = (archivedAttachmentNames != null && archivedAttachmentNames.Count > 0)
+            ? archivedAttachmentNames
+            : message.Attachments
+                .OfType<MimePart>()
+                .Select(a => a.FileName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList()!;
 
         string bodyHtml;
         if (!string.IsNullOrWhiteSpace(message.HtmlBody))
         {
-            bodyHtml = message.HtmlBody;
+            bodyHtml = ExtractInnerHtmlBody(message.HtmlBody);
         }
         else
         {
@@ -38,8 +41,8 @@ public static class EmailToPdfConverter
             bodyHtml = $"<div style=\"white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;\">{plain}</div>";
         }
 
-        string attBanner = attachmentNames.Count > 0
-            ? $"<div class=\"att-info\"><strong>Enthaltene Anhänge der Original-E-Mail (separat abgelegt):</strong> {WebUtility.HtmlEncode(string.Join(", ", attachmentNames))}</div>"
+        string attBanner = displayAttachments.Count > 0
+            ? $"<div class=\"att-info\"><strong>Abgelegte Anhänge dieser E-Mail:</strong><br/>{string.Join("<br/>", displayAttachments.Select(a => "• " + WebUtility.HtmlEncode(a)))}</div>"
             : "";
 
         string fullHtml = $@"<!DOCTYPE html>
@@ -48,7 +51,9 @@ public static class EmailToPdfConverter
 <meta charset=""utf-8""/>
 <style>
   @page {{ size: A4 portrait; margin: 16mm; }}
-  body {{
+  html, body {{
+    height: auto !important;
+    min-height: 0 !important;
     font-family: 'Segoe UI', Arial, sans-serif;
     font-size: 11pt;
     line-height: 1.45;
@@ -63,7 +68,8 @@ public static class EmailToPdfConverter
     border: 1px solid #CBD5E1;
     border-radius: 6px;
     padding: 12px 14px;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
+    page-break-inside: avoid;
   }}
   .subject {{
     font-size: 13.5pt;
@@ -91,15 +97,24 @@ public static class EmailToPdfConverter
     background-color: #EBF5FF;
     border: 1px solid #B4C3D7;
     border-radius: 5px;
-    padding: 7px 10px;
+    padding: 8px 10px;
     font-size: 9pt;
     color: #002D55;
     margin-bottom: 14px;
+    page-break-inside: avoid;
   }}
   .mail-body {{
+    display: block;
+    height: auto !important;
     max-width: 100%;
+    page-break-before: avoid !important;
+    break-before: avoid !important;
     overflow-wrap: anywhere;
     word-break: break-word;
+  }}
+  .mail-body * {{
+    page-break-before: auto !important;
+    break-before: auto !important;
   }}
   .mail-body img {{
     max-width: 100% !important;
@@ -137,25 +152,55 @@ public static class EmailToPdfConverter
             "KassenBlick", "WebView2Cache");
         var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
 
-        var webView = new WebView2();
         var tcs = new TaskCompletionSource<bool>();
+        var webView = new WebView2();
 
-        await webView.EnsureCoreWebView2Async(env);
-        webView.CoreWebView2.NavigationCompleted += (_, args) => tcs.TrySetResult(args.IsSuccess);
-        webView.NavigateToString(fullHtml);
-        await tcs.Task;
+        var hostWin = new System.Windows.Window
+        {
+            Width = 794,
+            Height = 1123,
+            Left = -20000,
+            Top = -20000,
+            WindowStyle = System.Windows.WindowStyle.None,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Content = webView
+        };
 
-        var printSettings = webView.CoreWebView2.Environment.CreatePrintSettings();
-        printSettings.ShouldPrintBackgrounds = true;
-        printSettings.ShouldPrintHeaderAndFooter = false;
-        printSettings.Orientation = CoreWebView2PrintOrientation.Portrait;
+        try
+        {
+            hostWin.Show();
+            await webView.EnsureCoreWebView2Async(env);
+            webView.CoreWebView2.NavigationCompleted += (_, args) => tcs.TrySetResult(args.IsSuccess);
+            webView.NavigateToString(fullHtml);
+            await tcs.Task;
 
-        bool ok = await webView.CoreWebView2.PrintToPdfAsync(outPdfPath, printSettings);
-        webView.Dispose();
+            await Task.Delay(150);
 
-        if (!ok || !File.Exists(outPdfPath))
-            throw new InvalidOperationException("Die E-Mail konnte nicht als PDF gerendert werden.");
+            var printSettings = webView.CoreWebView2.Environment.CreatePrintSettings();
+            printSettings.ShouldPrintBackgrounds = true;
+            printSettings.ShouldPrintHeaderAndFooter = false;
+            printSettings.Orientation = CoreWebView2PrintOrientation.Portrait;
 
-        return outPdfPath;
+            bool ok = await webView.CoreWebView2.PrintToPdfAsync(outPdfPath, printSettings);
+            if (!ok || !File.Exists(outPdfPath))
+                throw new InvalidOperationException("Die E-Mail konnte nicht als PDF gerendert werden.");
+
+            return outPdfPath;
+        }
+        finally
+        {
+            webView.Dispose();
+            hostWin.Close();
+        }
+    }
+
+    private static string ExtractInnerHtmlBody(string html)
+    {
+        var match = Regex.Match(html, @"<body[^>]*>(.*?)</body>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        string inner = match.Success ? match.Groups[1].Value : html;
+        inner = Regex.Replace(inner, @"<!DOCTYPE[^>]*>", "", RegexOptions.IgnoreCase);
+        inner = Regex.Replace(inner, @"</?(?:html|head|meta|title)[^>]*>", "", RegexOptions.IgnoreCase);
+        return inner.Trim();
     }
 }

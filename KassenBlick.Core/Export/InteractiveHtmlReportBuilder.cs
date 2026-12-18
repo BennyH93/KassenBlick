@@ -235,13 +235,21 @@ public static class InteractiveHtmlReportBuilder
       <button type="button" class="active" data-col="c-cat" onclick="toggleCol(this)">Kategorie</button>
       <button type="button" class="active" data-col="c-beleg" onclick="toggleCol(this)">Belege</button>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th class="c-nr">Nr.</th><th class="c-date">Datum</th><th class="c-acc">Konto</th><th class="c-partner">Empfänger / Partner</th><th class="c-purpose">Verwendungszweck</th><th class="c-cat">Kategorie</th><th class="num c-out">Ausgaben</th><th class="num c-in">Einnahmen</th><th class="num c-saldo">Saldo</th><th class="c-beleg">Belege</th></tr></thead><tbody id="tbJournal"></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th class="c-nr" onclick="sortBy('nr')" style="cursor:pointer;">Nr.<span id="si-nr"></span></th><th class="c-date" onclick="sortBy('date')" style="cursor:pointer;">Datum<span id="si-date">▼</span></th><th class="c-acc" onclick="sortBy('account')" style="cursor:pointer;">Konto<span id="si-account"></span></th><th class="c-partner" onclick="sortBy('partner')" style="cursor:pointer;">Empfänger / Partner<span id="si-partner"></span></th><th class="c-purpose" onclick="sortBy('purpose')" style="cursor:pointer;">Verwendungszweck<span id="si-purpose"></span></th><th class="c-cat" onclick="sortBy('cat')" style="cursor:pointer;">Kategorie<span id="si-cat"></span></th><th class="num c-out" onclick="sortBy('out')" style="cursor:pointer;">Ausgaben<span id="si-out"></span></th><th class="num c-in" onclick="sortBy('in')" style="cursor:pointer;">Einnahmen<span id="si-in"></span></th><th class="num c-saldo" onclick="sortBy('saldo')" style="cursor:pointer;">Saldo<span id="si-saldo"></span></th><th class="c-beleg">Belege</th></tr></thead><tbody id="tbJournal"></tbody></table></div>
   </div>
 </div>
 <script>
 const DATA = __JSON__;
 const fmt = v => v.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
 const hiddenCols = new Set(['c-acc']);
+let sortKey = 'date', sortDir = -1;
+function sortBy(k) {
+  sortDir = (sortKey === k) ? -sortDir : ((k==='date'||k==='nr'||k==='out'||k==='in'||k==='saldo') ? -1 : 1);
+  sortKey = k;
+  ['nr','date','account','partner','purpose','cat','out','in','saldo'].forEach(id => { const el=document.getElementById('si-'+id); if(el) el.textContent = (id===k ? (sortDir===1?'▲':'▼') : ''); });
+  renderJournal();
+}
+
 function initAccountDropdown() {
   const sel = document.getElementById('selAccount');
   const opts = DATA.accounts.map(a => `<option value="${a.name}">${a.name}</option>`).join('');
@@ -277,6 +285,12 @@ function renderJournal() {
   const q = (document.getElementById('txtFilter').value || '').toLowerCase();
   const selAcc = document.getElementById('selAccount').value;
   const rows = DATA.journal.filter(r => (selAcc === '__ALL__' || r.account === selAcc) && (!q || `#${String(r.nr).padStart(3,'0')} ${r.date} ${r.account} ${r.partner} ${r.purpose} ${r.cat} ${r.dept} ${r.invNo||''} ${(r.belege||[]).map(b=>b.belegId+' '+b.fileName).join(' ')}`.toLowerCase().includes(q)));
+  rows.sort((a,b) => {
+  const val = r => sortKey==='date' ? r.date.split('.').reverse().join('') : sortKey==='out' ? (r.amount<0?-r.amount:-1) : sortKey==='in' ? (r.amount>0?r.amount:-1) : (r[sortKey]??'');
+  const va = val(a), vb = val(b);
+  return va < vb ? -sortDir : va > vb ? sortDir : (b.nr - a.nr);
+});
+
   document.getElementById('tbJournal').innerHTML = rows.map(r => {
     const links = (r.belege && r.belege.length) ? r.belege.map(b => `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank">${b.belegId ? `<span class="beleg-id">${b.belegId}</span>` : ''}${b.fileName}</a>`).join('<br>') : '—';
     const inv = r.invNo ? `<div style="font-size:11px;color:#64748b;">Re-Nr.: ${r.invNo}</div>` : '';

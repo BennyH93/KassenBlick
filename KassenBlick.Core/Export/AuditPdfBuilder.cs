@@ -72,118 +72,138 @@ public static class AuditPdfBuilder
             if (y - needed < 45) NewPage(sectionTitle + " (Fortsetzung)");
         }
 
-        // --- ABSCHNITT 1: EINNAHMEN (EIGENE SEITE) ---
         void RenderDirectionalSection(string sectionTitle, IEnumerable<dynamic> items)
         {
             var list = items.ToList();
             NewPage($"{sectionTitle} ({list.Count} Buchungen)");
 
             page.AddText("Nr.", 8.5, new PdfPoint(left, y), fontBold);
-            page.AddText("Datum", 8.5, new PdfPoint(left + 32, y), fontBold);
-            page.AddText("Beleg", 8.5, new PdfPoint(left + 88, y), fontBold);
-            page.AddText("Empfänger / Verwendungszweck", 8.5, new PdfPoint(left + 132, y), fontBold);
-            page.AddText("Betrag", 8.5, new PdfPoint(left + 418, y), fontBold);
-            page.AddText("Beleg OK", 8.5, new PdfPoint(left + 474, y), fontBold);
+            page.AddText("Datum", 8.5, new PdfPoint(left + 30, y), fontBold);
+            page.AddText("Beleg", 8.5, new PdfPoint(left + 84, y), fontBold);
+            page.AddText("Empfänger / Verwendungszweck", 8.5, new PdfPoint(left + 126, y), fontBold);
+            AddRightAligned(page, "Betrag", 8.5, right - 44, y, fontBold);
+            page.AddText("Beleg OK", 8.5, new PdfPoint(right - 38, y), fontBold);
             y -= 5;
             page.DrawLine(new PdfPoint(left, y), new PdfPoint(right, y), 0.7);
             y -= 13;
 
             decimal sum = 0m;
-            int rowIdx = 0;
             foreach (var item in list)
             {
                 TransactionEntry tx = item.Tx;
                 int nr = item.Nr;
-                bool hasPurpose = !string.IsNullOrWhiteSpace(tx.Purpose);
-                double rowHeight = hasPurpose ? 25 : 15;
+
+                // Belegnummern und Verwendungszweck vorab in Zeilen umbrechen, damit die Gesamthöhe der Buchung feststeht
+                string bNr = belegNrByTxId.TryGetValue(tx.Id, out string? b) && !string.IsNullOrWhiteSpace(b) ? b : "–";
+                var belegLines = WrapText(bNr, 7);
+                var purposeLines = WrapText(tx.Purpose, 62);
+                int extraLines = Math.Max(purposeLines.Count, Math.Max(0, belegLines.Count - 1));
+                double rowHeight = 14 + extraLines * 10.5;
                 EnsureSpace(rowHeight + 6, sectionTitle);
 
                 sum += tx.Amount;
-                string bNr = belegNrByTxId.TryGetValue(tx.Id, out string? b) && !string.IsNullOrWhiteSpace(b) ? b : "–";
-                string partner = Trunc(string.IsNullOrWhiteSpace(tx.PartnerName) ? "(Ohne Empfänger)" : tx.PartnerName, 44);
+                string partner = Trunc(string.IsNullOrWhiteSpace(tx.PartnerName) ? "(Ohne Empfänger)" : tx.PartnerName, 48);
                 string amountStr = $"{tx.Amount.ToString("N2", de)} €";
 
-                // Zeile 1: Nr, Datum, Beleg, Empfänger (fett), Betrag, 1 Prüf-Kästchen
-                page.AddText($"#{nr:D3}", 8.5, new PdfPoint(left, y), fontRegular);
-                page.AddText(tx.BookingDate.ToString("dd.MM.yyyy"), 8.5, new PdfPoint(left + 32, y), fontRegular);
-                page.AddText(Trunc(bNr, 7), 8.5, new PdfPoint(left + 88, y), fontRegular);
-                page.AddText(partner, 8.5, new PdfPoint(left + 132, y), fontBold);
-                page.AddText(amountStr.PadLeft(12), 8.5, new PdfPoint(left + 382, y), fontBold);
-                page.DrawRectangle(new PdfPoint(left + 488, y - 2), 10, 10, 0.6);
+                // Kopfzeile der Buchung: Positionsnummer, Datum, erste Belegnummer, Empfänger und rechtsbündiger Betrag
+                double topY = y;
+                page.AddText($"#{nr:D3}", 8.5, new PdfPoint(left, topY), fontRegular);
+                page.AddText(tx.BookingDate.ToString("dd.MM.yyyy"), 8.5, new PdfPoint(left + 30, topY), fontRegular);
+                if (belegLines.Count > 0) page.AddText(belegLines[0], 8.5, new PdfPoint(left + 84, topY), fontRegular);
+                page.AddText(partner, 8.5, new PdfPoint(left + 126, topY), fontBold);
+                AddRightAligned(page, amountStr, 8.5, right - 44, topY, fontBold);
 
-                // Zeile 2: Verwendungszweck sauber eingerückt darunter
-                if (hasPurpose)
-                {
-                    y -= 11;
-                    page.AddText(Trunc(tx.Purpose, 56), 8.0, new PdfPoint(left + 132, y), fontRegular);
-                }
+                // Zusätzliche Belegnummern untereinander ausgeben (falls mehrere Belege an der Buchung hängen)
+                for (int i = 1; i < belegLines.Count; i++)
+                    page.AddText(belegLines[i], 8.0, new PdfPoint(left + 84, topY - i * 10.5), fontRegular);
 
-                y -= 6;
-                if (++rowIdx % 5 == 0)
-                    page.DrawLine(new PdfPoint(left, y + 2), new PdfPoint(right, y + 2), 0.25);
-                y -= 8;
+                // Verwendungszweck mehrzeilig unter dem Empfänger ausgeben
+                for (int i = 0; i < purposeLines.Count; i++)
+                    page.AddText(purposeLines[i], 8.0, new PdfPoint(left + 126, topY - (i + 1) * 10.5), fontRegular);
+
+                // Checkbox vertikal mittig zwischen oberster und unterster Textzeile der Buchung platzieren
+                double bottomY = topY - extraLines * 10.5;
+                double midY = (topY + bottomY) / 2.0 - 2.0;
+                page.DrawRectangle(new PdfPoint(right - 22, midY), 10, 10, 0.6);
+
+                // Dezente graue Trennlinie unter jeder Buchungszeile ziehen
+                y = bottomY - 6;
+                page.SetStrokeColor(215, 222, 230);
+                page.DrawLine(new PdfPoint(left, y), new PdfPoint(right, y), 0.35);
+                page.SetStrokeColor(0, 0, 0);
+                y -= 11;
             }
 
             EnsureSpace(28, sectionTitle);
             page.DrawLine(new PdfPoint(left + 260, y + 4), new PdfPoint(right, y + 4), 0.8);
-            string sumStr = $"{sum.ToString("N2", de)} €";
             page.AddText($"Gesamtsumme {sectionTitle}:", 9.5, new PdfPoint(left + 215, y - 8), fontBold);
-            page.AddText(sumStr.PadLeft(12), 9.5, new PdfPoint(left + 382, y - 8), fontBold);
+            AddRightAligned(page, $"{sum.ToString("N2", de)} €", 9.5, right - 44, y - 8, fontBold);
         }
 
         RenderDirectionalSection("1. Einnahmen", numberedTx.Where(x => x.Tx.Amount >= 0));
         RenderDirectionalSection("2. Ausgaben", numberedTx.Where(x => x.Tx.Amount < 0));
 
-        // --- ABSCHNITT 3: FORTLAUFENDE CHRONOLOGISCHE LISTE (EIGENE SEITE) ---
+        // --- ABSCHNITT 3: FORTLAUFENDE CHRONOLOGISCHE LISTE ---
         NewPage("3. Fortlaufende chronologische Kontoliste");
         page.AddText($"Anfangsbestand 01.01.{year}: {startBalance.ToString("N2", de)} €", 9.5, new PdfPoint(left, y), fontBold);
         y -= 18;
 
         page.AddText("Nr.", 8.5, new PdfPoint(left, y), fontBold);
-        page.AddText("Datum", 8.5, new PdfPoint(left + 32, y), fontBold);
-        page.AddText("Beleg", 8.5, new PdfPoint(left + 86, y), fontBold);
-        page.AddText("Empfänger / Verwendungszweck", 8.5, new PdfPoint(left + 128, y), fontBold);
-        page.AddText("Betrag", 8.5, new PdfPoint(left + 358, y), fontBold);
-        page.AddText("Saldo", 8.5, new PdfPoint(left + 426, y), fontBold);
-        page.AddText("OK", 8.5, new PdfPoint(left + 494, y), fontBold);
+        page.AddText("Datum", 8.5, new PdfPoint(left + 30, y), fontBold);
+        page.AddText("Beleg", 8.5, new PdfPoint(left + 84, y), fontBold);
+        page.AddText("Empfänger / Verwendungszweck", 8.5, new PdfPoint(left + 126, y), fontBold);
+        AddRightAligned(page, "Betrag", 8.5, right - 96, y, fontBold);
+        AddRightAligned(page, "Saldo", 8.5, right - 26, y, fontBold);
+        page.AddText("OK", 8.5, new PdfPoint(right - 18, y), fontBold);
         y -= 5;
         page.DrawLine(new PdfPoint(left, y), new PdfPoint(right, y), 0.7);
         y -= 13;
 
         decimal running = startBalance;
-        int chronIdx = 0;
         foreach (var item in numberedTx)
         {
             TransactionEntry tx = item.Tx;
             int nr = item.Nr;
-            bool hasPurpose = !string.IsNullOrWhiteSpace(tx.Purpose);
-            double rowHeight = hasPurpose ? 25 : 15;
+
+            // Belegnummern und Verwendungszweck vorab in Zeilen umbrechen, damit die Gesamthöhe der Buchung feststeht
+            string bNr = belegNrByTxId.TryGetValue(tx.Id, out string? b) && !string.IsNullOrWhiteSpace(b) ? b : "–";
+            var belegLines = WrapText(bNr, 7);
+            var purposeLines = WrapText(tx.Purpose, 52);
+            int extraLines = Math.Max(purposeLines.Count, Math.Max(0, belegLines.Count - 1));
+            double rowHeight = 14 + extraLines * 10.5;
             EnsureSpace(rowHeight + 6, "3. Fortlaufende chronologische Kontoliste");
 
             running += tx.Amount;
-            string bNr = belegNrByTxId.TryGetValue(tx.Id, out string? b) && !string.IsNullOrWhiteSpace(b) ? b : "–";
-            string partner = Trunc(string.IsNullOrWhiteSpace(tx.PartnerName) ? "(Ohne Empfänger)" : tx.PartnerName, 36);
-            string amtStr = $"{tx.Amount.ToString("N2", de)} €";
-            string runStr = $"{running.ToString("N2", de)} €";
+            string partner = Trunc(string.IsNullOrWhiteSpace(tx.PartnerName) ? "(Ohne Empfänger)" : tx.PartnerName, 40);
 
-            page.AddText($"#{nr:D3}", 8.5, new PdfPoint(left, y), fontRegular);
-            page.AddText(tx.BookingDate.ToString("dd.MM.yyyy"), 8.5, new PdfPoint(left + 32, y), fontRegular);
-            page.AddText(Trunc(bNr, 7), 8.5, new PdfPoint(left + 86, y), fontRegular);
-            page.AddText(partner, 8.5, new PdfPoint(left + 128, y), fontBold);
-            page.AddText(amtStr.PadLeft(11), 8.5, new PdfPoint(left + 332, y), fontRegular);
-            page.AddText(runStr.PadLeft(12), 8.5, new PdfPoint(left + 398, y), fontBold);
-            page.DrawRectangle(new PdfPoint(left + 495, y - 2), 10, 10, 0.6);
+            // Kopfzeile der Buchung: Positionsnummer, Datum, erste Belegnummer, Empfänger sowie rechtsbündiger Betrag und laufender Saldo
+            double topY = y;
+            page.AddText($"#{nr:D3}", 8.5, new PdfPoint(left, topY), fontRegular);
+            page.AddText(tx.BookingDate.ToString("dd.MM.yyyy"), 8.5, new PdfPoint(left + 30, topY), fontRegular);
+            if (belegLines.Count > 0) page.AddText(belegLines[0], 8.5, new PdfPoint(left + 84, topY), fontRegular);
+            page.AddText(partner, 8.5, new PdfPoint(left + 126, topY), fontBold);
+            AddRightAligned(page, $"{tx.Amount.ToString("N2", de)} €", 8.5, right - 96, topY, fontRegular);
+            AddRightAligned(page, $"{running.ToString("N2", de)} €", 8.5, right - 26, topY, fontBold);
 
-            if (hasPurpose)
-            {
-                y -= 11;
-                page.AddText(Trunc(tx.Purpose, 48), 8.0, new PdfPoint(left + 128, y), fontRegular);
-            }
+            // Zusätzliche Belegnummern untereinander ausgeben (falls mehrere Belege an der Buchung hängen)
+            for (int i = 1; i < belegLines.Count; i++)
+                page.AddText(belegLines[i], 8.0, new PdfPoint(left + 84, topY - i * 10.5), fontRegular);
 
-            y -= 6;
-            if (++chronIdx % 5 == 0)
-                page.DrawLine(new PdfPoint(left, y + 2), new PdfPoint(right, y + 2), 0.25);
-            y -= 8;
+            // Verwendungszweck mehrzeilig unter dem Empfänger ausgeben
+            for (int i = 0; i < purposeLines.Count; i++)
+                page.AddText(purposeLines[i], 8.0, new PdfPoint(left + 126, topY - (i + 1) * 10.5), fontRegular);
+
+            // Checkbox vertikal mittig zwischen oberster und unterster Textzeile der Buchung platzieren
+            double bottomY = topY - extraLines * 10.5;
+            double midY = (topY + bottomY) / 2.0 - 2.0;
+            page.DrawRectangle(new PdfPoint(right - 17, midY), 10, 10, 0.6);
+
+            // Dezente graue Trennlinie unter jeder Buchungszeile ziehen
+            y = bottomY - 6;
+            page.SetStrokeColor(215, 222, 230);
+            page.DrawLine(new PdfPoint(left, y), new PdfPoint(right, y), 0.35);
+            page.SetStrokeColor(0, 0, 0);
+            y -= 11;
         }
 
         EnsureSpace(32, "3. Fortlaufende chronologische Kontoliste");
@@ -191,6 +211,30 @@ public static class AuditPdfBuilder
         page.AddText($"Endbestand 31.12.{year}: {endBalance.ToString("N2", de)} €    |    Geprüft am / Unterschrift: ___________________________", 9.5, new PdfPoint(left, y - 8), fontBold);
 
         return builder.Build();
+
+    }
+
+    private static void AddRightAligned(PdfPageBuilder page, string text, double fontSize, double rightX, double y, PdfDocumentBuilder.AddedFont font)
+    {
+        var letters = page.MeasureText(text, fontSize, new PdfPoint(0, 0), font);
+        double width = letters.Count > 0 ? letters[^1].GlyphRectangle.Right - letters[0].GlyphRectangle.Left : text.Length * fontSize * 0.5;
+        page.AddText(text, fontSize, new PdfPoint(rightX - width, y), font);
+    }
+
+    private static List<string> WrapText(string? text, int maxCharsPerLine)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return lines;
+        string clean = text.Replace("\r", " ").Replace("\n", " ").Trim();
+        while (clean.Length > maxCharsPerLine)
+        {
+            int split = clean.LastIndexOf(' ', maxCharsPerLine);
+            if (split <= maxCharsPerLine / 3) split = maxCharsPerLine;
+            lines.Add(clean[..split].Trim());
+            clean = clean[split..].Trim();
+        }
+        if (clean.Length > 0) lines.Add(clean);
+        return lines;
     }
 
     private static string Trunc(string s, int max)
@@ -199,4 +243,5 @@ public static class AuditPdfBuilder
         string clean = s.Replace("\r", " ").Replace("\n", " ").Trim();
         return clean.Length <= max ? clean : clean[..(max - 1)] + "…";
     }
+
 }

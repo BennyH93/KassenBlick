@@ -23,11 +23,13 @@ public partial class ReceiptCaptureWindow : Window
     private readonly string? _inboxRelativePath;
     private readonly ReceiptAttachment? _editingAttachment;
     private Windows.Data.Pdf.PdfDocument? _pdfDoc;
-
     private uint _currentPageIndex;
 
     public bool WasArchived { get; private set; }
     public bool WasSkipped { get; private set; }
+    public bool WasDiscarded { get; private set; }
+    public string ArchivedStoredFileName { get; private set; } = "";
+
 
     public ReceiptCaptureWindow(
         string localSourceFilePath,
@@ -297,10 +299,12 @@ public partial class ReceiptCaptureWindow : Window
             }
             else
             {
-                await AppSession.ReceiptStorage!.ArchiveReceiptWithMetadataAsync(
+                var created = await AppSession.ReceiptStorage!.ArchiveReceiptWithMetadataAsync(
                     _localSourceFilePath, targetTx, docDate, isExpense,
                     partner, invNr, docType, purpose, notes, dept, cat?.Id ?? "", amount,
                     AppSession.CurrentActor, allowDuplicate: BannerDuplicate.Visibility == Visibility.Visible);
+                ArchivedStoredFileName = created.StoredFileName;
+
             }
 
             // Fehlende Metadaten auf Wunsch direkt in die Ziel-Buchung übernehmen
@@ -439,4 +443,17 @@ public partial class ReceiptCaptureWindow : Window
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
     }
+    public void EnableDiscardMode()
+    {
+        BtnDiscardFixed.Visibility = Visibility.Visible;
+        BtnDiscardInbox.Visibility = Visibility.Visible;
+    }
+
+    private void BtnDiscard_Click(object sender, RoutedEventArgs e)
+    {
+        WasDiscarded = true;
+        DialogResult = false;
+        Close();
+    }
+
 }

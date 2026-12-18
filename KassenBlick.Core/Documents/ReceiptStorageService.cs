@@ -154,10 +154,11 @@ public class ReceiptStorageService
         _repo.AddAttachment(attachment, actor);
         return attachment;
     }
-    public async Task AssignAndRelocateIfNeededAsync(ReceiptAttachment att, TransactionEntry targetTx, string actor)
+    public async Task<string?> AssignAndRelocateIfNeededAsync(ReceiptAttachment att, TransactionEntry targetTx, string actor)
     {
         string currentRel = (att.RelativeFilePath ?? "").Replace('\\', '/').Trim('/');
         string? newRel = null;
+        string? warningMessage = null;
 
         if (!string.IsNullOrWhiteSpace(currentRel))
         {
@@ -183,16 +184,37 @@ public class ReceiptStorageService
 
                 if (!string.Equals(currentRel, candidatePath, StringComparison.OrdinalIgnoreCase))
                 {
-                    byte[] bytes = await _storage.ReadFileBytesAsync(currentRel);
-                    await _storage.WriteFileBytesAsync(candidatePath, bytes);
-                    await _storage.DeleteFileAsync(currentRel);
-                    att.RelativeFilePath = candidatePath;
-                    newRel = candidatePath;
+                    try
+                    {
+                        byte[] bytes = await _storage.ReadFileBytesAsync(currentRel);
+                        await _storage.WriteFileBytesAsync(candidatePath, bytes);
+                        await _storage.DeleteFileAsync(currentRel);
+                        att.RelativeFilePath = candidatePath;
+                        newRel = candidatePath;
+                    }
+                    catch (System.Net.Http.HttpRequestException httpEx) when (httpEx.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    {
+                        warningMessage = $"Hinweis: Die Datei '{currentRel}' wurde im Archiv nicht gefunden (evtl. manuell auf SharePoint verschoben/gelöscht). Die Buchung wurde trotzdem verknüpft.";
+                        _repo.AppendAuditEntry(actor, "Archiv-Datei nicht gefunden beim Verschieben", "ReceiptAttachment", att.Id,
+                            $"Erwartet unter '{currentRel}', Ziel wäre '{candidatePath}' gewesen.");
+                    }
+                    catch (FileNotFoundException)
+                    {
+                        warningMessage = $"Hinweis: Die Datei '{currentRel}' wurde im lokalen Archiv nicht gefunden. Die Buchung wurde trotzdem verknüpft.";
+                        _repo.AppendAuditEntry(actor, "Archiv-Datei nicht gefunden beim Verschieben", "ReceiptAttachment", att.Id,
+                            $"Erwartet unter '{currentRel}', Ziel wäre '{candidatePath}' gewesen.");
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException(
+                            $"Der Beleg konnte wegen eines Verbindungs- oder Speicherfehlers nicht von '{currentRel}' nach '{candidatePath}' verschoben werden:\n\n{ex.Message}", ex);
+                    }
                 }
             }
         }
 
         _repo.AssignAttachmentToTransaction(att.Id, targetTx.Id, actor, newRel);
+        return warningMessage;
     }
 
 }

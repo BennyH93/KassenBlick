@@ -164,6 +164,18 @@ public class AuditExportService
         overviewReport.AppendLine($"Erstellt am:            {DateTime.Now:dd.MM.yyyy HH:mm:ss} Uhr");
         overviewReport.AppendLine($"Daten-Integrität:       {(chainCheck.IsValid ? "BESTANDEN" : "AUFFÄLLIG")} ({chainCheck.Message})");
         overviewReport.AppendLine();
+        overviewReport.AppendLine($"0. KONTENBESTÄNDE (START- & ENDSALDO {year})");
+        decimal sumStart = 0m, sumEnd = 0m;
+        foreach (var acc in allAccounts)
+        {
+            decimal after = allTx.Where(t => t.BankAccountId == acc.Id && t.BookingDate.Year > year).Sum(t => t.Amount);
+            decimal delta = transactions.Where(t => t.BankAccountId == acc.Id).Sum(t => t.Amount);
+            decimal endB = acc.CurrentBalance - after, startB = endB - delta;
+            sumStart += startB; sumEnd += endB;
+            overviewReport.AppendLine($"   {acc.DisplayName,-28} Start: {startB,11:N2} EUR  |  Ende: {endB,11:N2} EUR");
+        }
+        overviewReport.AppendLine($"   {"GESAMT ALLE KONTEN",-28} Start: {sumStart,11:N2} EUR  |  Ende: {sumEnd,11:N2} EUR");
+        overviewReport.AppendLine();
         overviewReport.AppendLine($"1. FINANZ-ÜBERSICHT (ALLE KONTEN, JAHR {year})");
         overviewReport.AppendLine($"   Anzahl Buchungen:             {transactions.Count}");
         overviewReport.AppendLine($"   Einnahmen (ohne Umbuchung):   {einnahmen,12:N2} EUR");

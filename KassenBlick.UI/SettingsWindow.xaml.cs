@@ -607,5 +607,4 @@ public partial class SettingsWindow : Window
             if (!_isInitializing) _isDirty = true;
         }
     }
-
 }

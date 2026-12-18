@@ -334,6 +334,14 @@ public static class DocumentTextExtractor
         var attachments = new List<(string FileName, byte[] Content)>();
         foreach (var attachment in message.Attachments.OfType<MimePart>())
         {
+            // Typische eingebettete Signatur-Logos (inline ohne echten Anhangscharakter) überspringen
+            if (attachment.IsAttachment == false &&
+                attachment.ContentDisposition?.Disposition?.Equals("inline", StringComparison.OrdinalIgnoreCase) == true &&
+                attachment.ContentType.MediaType.Equals("image", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             using var ms = new MemoryStream();
             attachment.Content.DecodeTo(ms);
             string name = attachment.FileName ?? $"Anhang_{attachments.Count + 1}.bin";
