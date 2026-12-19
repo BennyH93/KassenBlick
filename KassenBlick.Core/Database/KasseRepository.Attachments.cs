@@ -1,9 +1,11 @@
-﻿using System;
+﻿using KassenBlick.Core.Models;
+using Microsoft.Data.Sqlite;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using KassenBlick.Core.Models;
-using Microsoft.Data.Sqlite;
+using System.Net.NetworkInformation;
+using System.Xml.Linq;
 
 namespace KassenBlick.Core.Database;
 
@@ -21,14 +23,15 @@ public partial class KasseRepository
                 Id, TransactionId, RelativeFilePath, OriginalFileName, DocumentType,
                 FileSha256Hash, FileSizeBytes, ExtractedFullText, Status,
                 ReplacedByAttachmentId, ReplacementReason, UploadedAt, UploadedBy, DocumentDate,
-                PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense, Amount, IsExpense, CustomerNumber
+                PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense, CustomerNumber
             ) VALUES (
                 $Id, $TransactionId, $RelativeFilePath, $OriginalFileName, $DocumentType,
                 $FileSha256Hash, $FileSizeBytes, $ExtractedFullText, $Status,
                 $ReplacedByAttachmentId, $ReplacementReason, $UploadedAt, $UploadedBy, $DocumentDate,
-                $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense ,$Amount, $IsExpense, $CustomerNumber
+                $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense, $CustomerNumber
             );
             """;
+
 
         BindAttachmentParameters(cmd, attachment);
         cmd.ExecuteNonQuery();
@@ -132,18 +135,19 @@ public partial class KasseRepository
         {
             insertNew.Transaction = tx;
             insertNew.CommandText = """
-                INSERT INTO ReceiptAttachments (
-                    Id, TransactionId, RelativeFilePath, OriginalFileName, DocumentType,
-                    FileSha256Hash, FileSizeBytes, ExtractedFullText, Status,
-                    ReplacedByAttachmentId, ReplacementReason, UploadedAt, UploadedBy, DocumentDate,
-                    PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense
-                ) VALUES (
-                    $Id, $TransactionId, $RelativeFilePath, $OriginalFileName, $DocumentType,
-                    $FileSha256Hash, $FileSizeBytes, $ExtractedFullText, $Status,
-                    $ReplacedByAttachmentId, $ReplacementReason, $UploadedAt, $UploadedBy, $DocumentDate,
-                    $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense
-                );
-                """;
+            INSERT INTO ReceiptAttachments(
+                Id, TransactionId, RelativeFilePath, OriginalFileName, DocumentType,
+                FileSha256Hash, FileSizeBytes, ExtractedFullText, Status,
+                ReplacedByAttachmentId, ReplacementReason, UploadedAt, UploadedBy, DocumentDate,
+                PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense, CustomerNumber
+            ) VALUES(
+                $Id, $TransactionId, $RelativeFilePath, $OriginalFileName, $DocumentType,
+                $FileSha256Hash, $FileSizeBytes, $ExtractedFullText, $Status,
+                $ReplacedByAttachmentId, $ReplacementReason, $UploadedAt, $UploadedBy, $DocumentDate,
+                $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense, $CustomerNumber
+            );
+            """;
+
             BindAttachmentParameters(insertNew, newAttachment);
             insertNew.ExecuteNonQuery();
         }

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- hier Version hochzÃƒÆ’Ã‚Â¤hlen -->
     <!-- dann im Terminal ".\Neues_Release.ps1" ausfÃƒÆ’Ã‚Â¼hren	-->
-    <Version>1.0.10040</Version>
+    <Version>1.0.10041</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

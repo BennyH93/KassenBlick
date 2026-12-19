@@ -113,11 +113,16 @@ public partial class KasseRepository
                 t.CategoryName,
                 t.ApprovedBy,
                 t.InternalNotes,
-                COALESCE((SELECT group_concat(ExtractedFullText, ' ') FROM ReceiptAttachments WHERE TransactionId = t.Id AND Status = 0), '')
+                TRIM(
+                    COALESCE(t.InvoiceNumber, '') || ' ' ||
+                    COALESCE(t.CustomerNumber, '') || ' ' ||
+                    COALESCE((SELECT group_concat(COALESCE(InvoiceNumber, '') || ' ' || COALESCE(CustomerNumber, '') || ' ' || COALESCE(ExtractedFullText, ''), ' ') FROM ReceiptAttachments WHERE TransactionId = t.Id AND Status = 0), '')
+                )
             FROM Transactions t
             WHERE t.Id = $Id;
             """;
         ins.Parameters.AddWithValue("$Id", transactionId);
         ins.ExecuteNonQuery();
     }
+
 }
