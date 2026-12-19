@@ -78,6 +78,9 @@ public partial class TransactionDetailWindow : Window
 
         string detectedBankInv = KassenBlick.Core.Documents.DocumentTextExtractor.DetectInvoiceNumber($"{_tx.Purpose} {_tx.CustomerRef} {_tx.EndToEndId}");
         TxtInvoiceNumber.Text = !string.IsNullOrWhiteSpace(_tx.InvoiceNumber) ? _tx.InvoiceNumber : detectedBankInv;
+        string detectedCustNo = KassenBlick.Core.Documents.DocumentTextExtractor.DetectCustomerNumber($"{_tx.Purpose} {_tx.CustomerRef} {_tx.EndToEndId}");
+        TxtCustomerNumber.Text = !string.IsNullOrWhiteSpace(_tx.CustomerNumber) ? _tx.CustomerNumber : detectedCustNo;
+
 
         TxtNotes.Text = _tx.InternalNotes;
     }
@@ -91,6 +94,8 @@ public partial class TransactionDetailWindow : Window
         CmbCategories.IsEnabled = canEdit;
         TxtApprovedBy.IsEnabled = canEdit;
         TxtInvoiceNumber.IsEnabled = canEdit;
+        TxtCustomerNumber.IsEnabled = canEdit;
+
         TxtNotes.IsEnabled = canEdit;
         BtnSave.IsEnabled = canEdit;
         BtnAttach.IsEnabled = canEdit;
@@ -412,6 +417,10 @@ public partial class TransactionDetailWindow : Window
     {
         var changes = new List<string>();
         string oldCat = _tx.CategoryName, oldApproved = _tx.ApprovedBy, oldNotes = _tx.InternalNotes, oldInv = _tx.InvoiceNumber;
+        string oldCustNo = _tx.CustomerNumber;
+        _tx.CustomerNumber = TxtCustomerNumber.Text.Trim();
+        if (oldCustNo != _tx.CustomerNumber) changes.Add($"Kunden-Nr.: '{oldCustNo}' -> '{_tx.CustomerNumber}'");
+
 
         if (CmbCategories.SelectedItem is BookingCategory cat && !string.IsNullOrWhiteSpace(cat.Id))
         {
@@ -468,25 +477,35 @@ public partial class TransactionDetailWindow : Window
     {
         var missing = new List<string>();
         var attachments = AppSession.Repo!.GetAttachmentsForTransaction(_tx.Id);
-        if (!attachments.Any(a => !a.IsReplaced)) missing.Add("• Mindestens 1 aktiver Beleg");
-        if (string.IsNullOrWhiteSpace(TxtApprovedBy.Text)) missing.Add("• Freigegeben durch (Name / Funktion)");
-        if (CmbDepartments.SelectedItem == null || string.IsNullOrWhiteSpace(CmbDepartments.SelectedItem.ToString())) missing.Add("• Bereich");
-        if (CmbCategories.SelectedItem is not BookingCategory cat || string.IsNullOrWhiteSpace(cat.Id)) missing.Add("• Kategorie");
+        if (!attachments.Any(a => !a.IsReplaced) && !_tx.IsEigenbeleg) missing.Add("• Kein aktiver Beleg / Eigenbeleg angehängt");
+        if (CmbDepartments.SelectedItem == null || string.IsNullOrWhiteSpace(CmbDepartments.SelectedItem.ToString())) missing.Add("• 'Bereich' wurde noch nicht gewählt");
+        if (CmbCategories.SelectedItem is not BookingCategory cat || string.IsNullOrWhiteSpace(cat.Id)) missing.Add("• 'Kategorie' wurde noch nicht gewählt");
 
+
+        // 1. Schritt: Hinweis bei fehlenden Angaben (mit Möglichkeit, trotzdem fortzufahren)
         if (missing.Count > 0)
         {
-            MessageBox.Show(
-                "Die Buchung kann noch nicht abgelegt werden. Folgende Pflichtfelder fehlen:\n\n" +
+            var warnRes = MessageBox.Show(
+                "Hinweis: Folgende Angaben sind für diese Buchung noch nicht vollständig:\n\n" +
                 string.Join("\n", missing) +
-                "\n\nBitte ergänze diese Angaben zuerst.",
-                "Ablegen nicht möglich", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+                "\n\nMöchtest du die Buchung trotzdem in diesem Stand festschreiben?",
+                "Hinweis – Angaben unvollständig",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (warnRes != MessageBoxResult.Yes)
+                return;
         }
 
-        if (MessageBox.Show(
-            "Buchung jetzt endgültig ablegen?\n\nDanach sind Änderungen nur noch über eine protokollierte Nachbearbeitung möglich.",
-            "Ablegen bestätigen",
-            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        // 2. Schritt: Finale Bestätigung vor dem endgültigen Festschreiben
+        var confirmRes = MessageBox.Show(
+            "Bist du sicher, dass du den aktuellen Stand dieser Buchung jetzt endgültig festschreiben möchtest?\n\n" +
+            "Nach dem Festschreiben sind Änderungen nur noch über den protokollierten Korrekturmodus nachvollziehbar.",
+            "Endgültig festschreiben bestätigen",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirmRes != MessageBoxResult.Yes)
             return;
 
         BtnSave_Click(sender, e);
@@ -497,6 +516,7 @@ public partial class TransactionDetailWindow : Window
         UpdateLockState();
         RefreshAttachmentsAndHistory();
     }
+
 
     private static string PromptReason(string label)
     {

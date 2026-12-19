@@ -197,7 +197,8 @@ public partial class KasseRepository
         HasActiveAttachment = SafeInt(r, "HasActiveAttachment") == 1,
         InvoiceNumber = SafeString(r, "InvoiceNumber"),
         InvoiceDate = SafeDate(r, "InvoiceDate"),
-        DocumentType = SafeString(r, "DocumentType")
+        DocumentType = SafeString(r, "DocumentType"),
+        CustomerNumber = SafeString(r, "CustomerNumber")
 
     };
 

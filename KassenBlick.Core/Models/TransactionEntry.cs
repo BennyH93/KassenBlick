@@ -15,6 +15,7 @@ public class TransactionEntry
     public decimal RunningBalance { get; set; }
     public string ExpenseDisplay => Amount < 0 ? $"{Math.Abs(Amount):N2} €" : "";
     public string IncomeDisplay => Amount > 0 ? $"{Amount:N2} €" : "";
+    public string CustomerNumber { get; set; } = "";
 
 
     // Eindeutige Bank-Referenz (verhindert doppelte Imports bei FinTS & CSV)
@@ -66,7 +67,6 @@ public class TransactionEntry
     public bool IsFiled =>
     Status == BookingStatus.Locked &&
     (HasActiveAttachment || IsEigenbeleg) &&
-    !string.IsNullOrWhiteSpace(ApprovedBy) &&
     !string.IsNullOrWhiteSpace(Department) &&
     !string.IsNullOrWhiteSpace(CategoryId);
 
@@ -76,16 +76,16 @@ public class TransactionEntry
     {
         get
         {
-            if (IsFiled) return "Vollständig abgelegt & festgeschrieben (Beleg, Freigabe, Bereich & Kategorie vorhanden)";
+            if (IsFiled) return "Vollständig abgelegt & festgeschrieben (Beleg, Bereich & Kategorie vorhanden)";
             var missing = new System.Collections.Generic.List<string>();
             if (!HasActiveAttachment && !IsEigenbeleg) missing.Add("Beleg");
-            if (string.IsNullOrWhiteSpace(ApprovedBy)) missing.Add("Freigabe");
             if (string.IsNullOrWhiteSpace(Department)) missing.Add("Bereich");
             if (string.IsNullOrWhiteSpace(CategoryId)) missing.Add("Kategorie");
             if (Status != BookingStatus.Locked) missing.Add("Festschreibung");
             return "Noch offen – fehlt: " + string.Join(", ", missing);
         }
     }
+
 
     // Beleg-Symbol für die Status-Spalte (Dokument vorhanden, Eigenbeleg oder leer)
     public string ReceiptStatusIcon =>

@@ -46,7 +46,12 @@ public partial class KasseRepository
                         InvoiceNumber = $InvoiceNumber,
                         InvoiceDate = $InvoiceDate,
                         DocumentType = $DocumentType,
+                        CustomerNumber = $CustomerNumber,
                         UpdatedAt = $UpdatedAt
+                        DocumentType = $DocumentType,
+                        CustomerNumber = $CustomerNumber,
+                        UpdatedAt = $UpdatedAt
+
                     WHERE Id = $Id;
                     """;
                 updateLockedCmd.Parameters.AddWithValue("$Sphere", entry.Sphere);
@@ -62,6 +67,7 @@ public partial class KasseRepository
                 updateLockedCmd.Parameters.AddWithValue("$InvoiceNumber", entry.InvoiceNumber ?? "");
                 updateLockedCmd.Parameters.AddWithValue("$InvoiceDate", entry.InvoiceDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
                 updateLockedCmd.Parameters.AddWithValue("$DocumentType", entry.DocumentType ?? "");
+                updateLockedCmd.Parameters.AddWithValue("$CustomerNumber", entry.CustomerNumber ?? "");
                 updateLockedCmd.Parameters.AddWithValue("$UpdatedAt", DateTime.UtcNow.ToString("O"));
                 updateLockedCmd.Parameters.AddWithValue("$Id", entry.Id);
                 updateLockedCmd.ExecuteNonQuery();
@@ -84,7 +90,7 @@ public partial class KasseRepository
                 Purpose, CategoryId, Sphere, CategoryName,
                 ApprovedBy, InternalNotes, IsEigenbeleg, Status, LockedAt, LockedBy,
                 StornoOfTransactionId, CreatedAt, UpdatedAt, Department,
-                InvoiceNumber, InvoiceDate, DocumentType
+                InvoiceNumber, InvoiceDate, DocumentType, CustomerNumber, InvoiceDate, DocumentType
             ) VALUES (
                 $Id, $BankAccountId, $ExternalTransactionHash, $BookingDate, $ValueDate, $Amount,
                 $PartnerName, $PartnerIban, $PartnerBic, $BookingText, $EndToEndId, $MandateId,
@@ -92,7 +98,7 @@ public partial class KasseRepository
                 $Purpose, $CategoryId, $Sphere, $CategoryName,
                 $ApprovedBy, $InternalNotes, $IsEigenbeleg, $Status, $LockedAt, $LockedBy,
                 $StornoOfTransactionId, $CreatedAt, $UpdatedAt, $Department,
-                $InvoiceNumber, $InvoiceDate, $DocumentType
+                $InvoiceNumber, $InvoiceDate, $DocumentType, $CustomerNumber, $InvoiceDate, $DocumentType
             )
             ON CONFLICT(Id) DO UPDATE SET
                 CategoryId = excluded.CategoryId,
@@ -115,6 +121,8 @@ public partial class KasseRepository
                 UpdatedAt = excluded.UpdatedAt,
                 Department = excluded.Department,
                 InvoiceNumber = excluded.InvoiceNumber,
+                DocumentType = excluded.DocumentType,
+                CustomerNumber = excluded.CustomerNumber;
                 InvoiceDate = excluded.InvoiceDate,
                 DocumentType = excluded.DocumentType;
             """;
@@ -132,6 +140,7 @@ public partial class KasseRepository
         cmd.Parameters.AddWithValue("$InvoiceNumber", entry.InvoiceNumber ?? "");
         cmd.Parameters.AddWithValue("$InvoiceDate", entry.InvoiceDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
         cmd.Parameters.AddWithValue("$DocumentType", entry.DocumentType ?? "");
+        cmd.Parameters.AddWithValue("$CustomerNumber", entry.CustomerNumber ?? "");
 
         cmd.ExecuteNonQuery();
 

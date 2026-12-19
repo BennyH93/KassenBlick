@@ -93,6 +93,7 @@ public partial class ReceiptCaptureWindow : Window
             TxtAmount.Text = _editingAttachment.Amount.HasValue ? _editingAttachment.Amount.Value.ToString("0.00", CultureInfo.CurrentCulture) : "";
             TxtPurpose.Text = _editingAttachment.Purpose;
             TxtNotes.Text = _editingAttachment.Notes;
+            TxtCustomerNumber.Text = _editingAttachment.CustomerNumber;
             if (!string.IsNullOrWhiteSpace(_editingAttachment.Department))
                 CmbDepartment.SelectedItem = _editingAttachment.Department;
             if (!string.IsNullOrWhiteSpace(_editingAttachment.CategoryId))
@@ -126,24 +127,48 @@ public partial class ReceiptCaptureWindow : Window
             TxtContextInfo.Text = "Neuer Beleg aus der Ablage: Prüfe die erkannten Daten und ordne ihn einer Buchung zu – oder erfasse ihn vorab als offenen Beleg.";
         }
 
-        // 3. Felder intelligent vorausfüllen (Buchung + E-Rechnung/PDF)
+        // 3. Felder intelligent vorausfüllen (Buchung + E-Rechnung/PDF + Windows-OCR bei Scans/Fotos)
         var extracted = DocumentTextExtractor.AnalyzeFile(
             _localSourceFilePath,
             AppSession.Config.VereinName,
             AppSession.Config.OwnOrganizationAliases);
+
+        string extLower = Path.GetExtension(_localSourceFilePath).ToLowerInvariant();
+        // Merken, ob das PDF keinen eigenen Text-Layer hat (reiner Scan)
+        bool isScannedPdf = extLower == ".pdf" && (extracted.FullText?.Trim().Length ?? 0) < 40;
+
+        if (isScannedPdf || extLower is ".jpg" or ".jpeg" or ".png" or ".bmp")
+        {
+            string ocrText = await WindowsOcrHelper.RecognizeTextAsync(_localSourceFilePath);
+            if (!string.IsNullOrWhiteSpace(ocrText))
+            {
+                extracted = DocumentTextExtractor.AnalyzeText(
+                    ocrText, extLower, AppSession.Config.VereinName, AppSession.Config.OwnOrganizationAliases);
+            }
+        }
+
+        // Datum: 1. Aus Dokument/OCR, 2. Aus Dateinamen (YYYY-MM-DD), 3. Aus fester Buchung, 4. Heute
+        DateTime? fileNameDate = DocumentTextExtractor.DetectDateFromFileName(cleanDisplayName)
+                                 ?? DocumentTextExtractor.DetectDateFromFileName(Path.GetFileName(_localSourceFilePath));
 
         bool isExpense = _fixedTransaction != null
             ? _fixedTransaction.Amount < 0
             : (extracted.SuggestedIsExpense ?? !extracted.DetectedDocumentType.Equals("Spendenbescheinigung", StringComparison.OrdinalIgnoreCase));
 
         CmbDirection.SelectedIndex = isExpense ? 0 : 1;
-        DpDocumentDate.SelectedDate = extracted.DetectedDate ?? _fixedTransaction?.BookingDate ?? DateTime.Today;
+        DpDocumentDate.SelectedDate = extracted.DetectedDate ?? fileNameDate ?? _fixedTransaction?.BookingDate ?? DateTime.Today;
+
         TxtPartner.Text = !string.IsNullOrWhiteSpace(_fixedTransaction?.PartnerName)
             ? _fixedTransaction.PartnerName
             : extracted.SuggestedSenderOrApprover;
         TxtInvoiceNumber.Text = !string.IsNullOrWhiteSpace(extracted.DetectedInvoiceNumber)
             ? extracted.DetectedInvoiceNumber
             : (_fixedTransaction?.InvoiceNumber ?? "");
+        string detectedCustNo = DocumentTextExtractor.DetectCustomerNumber(extracted.FullText);
+        TxtCustomerNumber.Text = !string.IsNullOrWhiteSpace(detectedCustNo)
+            ? detectedCustNo
+            : (_fixedTransaction?.CustomerNumber ?? "");
+
         CmbDocType.Text = extracted.DetectedDocumentType;
 
         decimal? amount = extracted.DetectedAmount ?? (_fixedTransaction != null ? Math.Abs(_fixedTransaction.Amount) : null);
@@ -159,7 +184,6 @@ public partial class ReceiptCaptureWindow : Window
             TxtDetectedSummary.Text = string.Join("\n", extracted.DetectedCandidates);
         }
 
-
         if (!string.IsNullOrWhiteSpace(_fixedTransaction?.Department))
             CmbDepartment.SelectedItem = _fixedTransaction.Department;
         if (!string.IsNullOrWhiteSpace(_fixedTransaction?.CategoryId))
@@ -167,15 +191,17 @@ public partial class ReceiptCaptureWindow : Window
 
         UpdateTargetPathPreview();
 
-        // 4. Vorschau laden (PDF / Bild / Text)
-        await LoadDocumentPreviewAsync(extracted.FullText);
+        // 4. Vorschau laden (normales PDF vs. Scan-PDF/Bild mit markierbarem OCR-Layer vs. Text)
+        await LoadDocumentPreviewAsync(extracted.FullText, isScannedPdf);
     }
 
-    private async Task LoadDocumentPreviewAsync(string extractedText)
+
+    private async Task LoadDocumentPreviewAsync(string extractedText, bool isScannedPdf = false)
     {
         string ext = Path.GetExtension(_localSourceFilePath).ToLowerInvariant();
         if (ext == ".pdf")
         {
+            // Immer den gewohnten Edge-PDF-Viewer nutzen (flüssiges Scrollen, Zoomen & Markieren)
             PdfWebView.Visibility = Visibility.Visible;
             ScrollImagePreview.Visibility = Visibility.Collapsed;
             TxtTextPreview.Visibility = Visibility.Collapsed;
@@ -218,6 +244,7 @@ public partial class ReceiptCaptureWindow : Window
         bool isExpense = CmbDirection.SelectedIndex == 0;
         string partner = TxtPartner.Text.Trim();
         string invNr = TxtInvoiceNumber.Text.Trim();
+        string custNr = TxtCustomerNumber.Text.Trim();
         string docType = string.IsNullOrWhiteSpace(CmbDocType.Text) ? "Rechnung" : CmbDocType.Text.Trim();
 
         var previewTx = new TransactionEntry
@@ -268,6 +295,7 @@ public partial class ReceiptCaptureWindow : Window
             bool isExpense = CmbDirection.SelectedIndex == 0;
             string partner = TxtPartner.Text.Trim();
             string invNr = TxtInvoiceNumber.Text.Trim();
+            string custNr = TxtCustomerNumber.Text.Trim();
             string docType = string.IsNullOrWhiteSpace(CmbDocType.Text) ? "Rechnung" : CmbDocType.Text.Trim();
             string purpose = TxtPurpose.Text.Trim();
             string notes = TxtNotes.Text.Trim();
@@ -285,6 +313,7 @@ public partial class ReceiptCaptureWindow : Window
                 _editingAttachment.DocumentDate = docDate;
                 _editingAttachment.PartnerName = partner;
                 _editingAttachment.InvoiceNumber = invNr;
+                _editingAttachment.CustomerNumber = custNr;
                 _editingAttachment.DocumentType = docType;
                 _editingAttachment.Purpose = purpose;
                 _editingAttachment.Notes = notes;
@@ -304,6 +333,11 @@ public partial class ReceiptCaptureWindow : Window
                     partner, invNr, docType, purpose, notes, dept, cat?.Id ?? "", amount,
                     AppSession.CurrentActor, allowDuplicate: BannerDuplicate.Visibility == Visibility.Visible);
                 ArchivedStoredFileName = created.StoredFileName;
+                if (!string.IsNullOrWhiteSpace(custNr))
+                {
+                    created.CustomerNumber = custNr;
+                    AppSession.Repo!.UpdateUnassignedAttachmentDetails(created, AppSession.CurrentActor);
+                }
 
             }
 
@@ -312,6 +346,7 @@ public partial class ReceiptCaptureWindow : Window
             {
                 bool txChanged = false;
                 if (string.IsNullOrWhiteSpace(targetTx.InvoiceNumber) && !string.IsNullOrWhiteSpace(invNr)) { targetTx.InvoiceNumber = invNr; txChanged = true; }
+                if (string.IsNullOrWhiteSpace(targetTx.CustomerNumber) && !string.IsNullOrWhiteSpace(custNr)) { targetTx.CustomerNumber = custNr; txChanged = true; }
                 if (string.IsNullOrWhiteSpace(targetTx.Department) && !string.IsNullOrWhiteSpace(dept)) { targetTx.Department = dept; txChanged = true; }
                 if (string.IsNullOrWhiteSpace(targetTx.CategoryId) && cat != null) { targetTx.CategoryId = cat.Id; targetTx.CategoryName = cat.Name; targetTx.Sphere = cat.Sphere; txChanged = true; }
                 if (!string.IsNullOrWhiteSpace(notes) && !targetTx.InternalNotes.Contains(notes))

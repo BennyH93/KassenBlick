@@ -24,6 +24,68 @@
             <Setter Property="FontFamily" Value="Segoe UI"/>
         </Style>
 
+        <!-- Globaler TextBox-Style mit kleinem '✕'-Löschbutton rechts (sichtbar bei MouseOver & gefülltem Text) -->
+        <Style x:Key="ClearableTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="6,4,24,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
+                                <Button x:Name="PART_ClearBtn"
+                                        Content="✕"
+                                        Width="20" Height="20"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,3,0"
+                                        FontSize="10.5"
+                                        FontWeight="Bold"
+                                        Foreground="#64748B"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Cursor="Hand"
+                                        Focusable="False"
+                                        Visibility="Collapsed"
+                                        ToolTip="Feld leeren"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- Rahmen bei Hover/Fokus leicht hervorheben -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#0F766E"/>
+                            </Trigger>
+                            <!-- '✕'-Button nur einblenden, wenn Maus über dem Feld ist UND das Feld editierbar ist -->
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsReadOnly" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PART_ClearBtn" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
+                            <!-- Ausblenden, wenn das Feld leer ist -->
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="PART_ClearBtn" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
         <!-- Alle ScrollBars -->
         <Style TargetType="ScrollBar">
             <Setter Property="Width" Value="7"/>

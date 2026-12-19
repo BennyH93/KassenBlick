@@ -171,7 +171,10 @@ public class KasseDbContext : IDisposable
             "ALTER TABLE ReceiptAttachments ADD COLUMN Department TEXT NOT NULL DEFAULT '';",
             "ALTER TABLE ReceiptAttachments ADD COLUMN CategoryId TEXT NOT NULL DEFAULT '';",
             "ALTER TABLE ReceiptAttachments ADD COLUMN Amount REAL NULL;",
-            "ALTER TABLE ReceiptAttachments ADD COLUMN IsExpense INTEGER NOT NULL DEFAULT 1;"
+            "ALTER TABLE ReceiptAttachments ADD COLUMN IsExpense INTEGER NOT NULL DEFAULT 1;",
+            "ALTER TABLE Transactions ADD COLUMN CustomerNumber TEXT NOT NULL DEFAULT '';",
+            "ALTER TABLE ReceiptAttachments ADD COLUMN CustomerNumber TEXT NOT NULL DEFAULT '';"
+
         };
 
 

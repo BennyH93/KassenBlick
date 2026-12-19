@@ -82,16 +82,28 @@
                             <ComboBox x:Name="CmbCategories" Height="32" DisplayMemberPath="DisplayWithSphere"/>
                         </StackPanel>
                         <StackPanel Grid.Column="4">
-                            <TextBlock Text="Freigegeben durch (Name / Funktion) *:" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                            <TextBox x:Name="TxtApprovedBy" Height="32" Padding="6,4"/>
+                            <TextBlock Text="Freigegeben durch (Name / Funktion):" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBox x:Name="TxtApprovedBy" Height="32" Padding="6,4" Style="{StaticResource ClearableTextBoxStyle}"/>
                         </StackPanel>
                     </Grid>
 
-                    <!-- Zeile 1: Rechnungs- / Beleg-Nr. der Buchung -->
+                    <!-- Zeile 1: Rechnungs- / Beleg-Nr. & Kundennummer (optional) -->
                     <Grid Grid.Row="1" Margin="0,0,0,8">
-                        <StackPanel Width="260" HorizontalAlignment="Left">
-                            <TextBlock Text="Rechnungs- / Beleg-Nr. (Buchung):" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                            <TextBox x:Name="TxtInvoiceNumber" Height="30" Padding="6,4" ToolTip="Wird aus Verwendungszweck oder Beleg erkannt"/>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="240"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Rechnungs- / Beleg-Nr. (optional):" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBox x:Name="TxtInvoiceNumber" Height="30" Padding="6,4" Style="{StaticResource ClearableTextBoxStyle}"
+                                     ToolTip="Wird aus Verwendungszweck oder Beleg erkannt"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Kundennummer (optional):" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBox x:Name="TxtCustomerNumber" Height="30" Padding="6,4" Style="{StaticResource ClearableTextBoxStyle}"
+                                     ToolTip="Optionale Kunden- / Mitglieds- / Vertragsnummer beim Lieferanten"/>
                         </StackPanel>
                     </Grid>
 

@@ -21,12 +21,12 @@ public partial class KasseRepository
                 Id, TransactionId, RelativeFilePath, OriginalFileName, DocumentType,
                 FileSha256Hash, FileSizeBytes, ExtractedFullText, Status,
                 ReplacedByAttachmentId, ReplacementReason, UploadedAt, UploadedBy, DocumentDate,
-                PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense
+                PartnerName, InvoiceNumber, Purpose, Notes, Department, CategoryId, Amount, IsExpense, Amount, IsExpense, CustomerNumber
             ) VALUES (
                 $Id, $TransactionId, $RelativeFilePath, $OriginalFileName, $DocumentType,
                 $FileSha256Hash, $FileSizeBytes, $ExtractedFullText, $Status,
                 $ReplacedByAttachmentId, $ReplacementReason, $UploadedAt, $UploadedBy, $DocumentDate,
-                $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense
+                $PartnerName, $InvoiceNumber, $Purpose, $Notes, $Department, $CategoryId, $Amount, $IsExpense ,$Amount, $IsExpense, $CustomerNumber
             );
             """;
 
@@ -200,7 +200,8 @@ public partial class KasseRepository
                 Department = $Dept,
                 CategoryId = $CatId,
                 Amount = $Amount,
-                IsExpense = $IsExpense
+                IsExpense = $IsExpense,
+                CustomerNumber = $CustNr
             WHERE Id = $Id;
             """;
         cmd.Parameters.AddWithValue("$Type", att.DocumentType ?? "Rechnung");
@@ -214,6 +215,7 @@ public partial class KasseRepository
         cmd.Parameters.AddWithValue("$Amount", att.Amount.HasValue ? (double)att.Amount.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("$IsExpense", att.IsExpense ? 1 : 0);
         cmd.Parameters.AddWithValue("$Id", att.Id);
+        cmd.Parameters.AddWithValue("$CustNr", att.CustomerNumber ?? "");
         cmd.ExecuteNonQuery();
 
         AppendAuditEntry(conn, tx, actor, "ATTACHMENT_DETAILS_UPDATED", "ReceiptAttachment", att.Id, new
@@ -238,6 +240,7 @@ public partial class KasseRepository
         DocumentDate = SafeDate(reader, "DocumentDate"),
         PartnerName = SafeString(reader, "PartnerName"),
         InvoiceNumber = SafeString(reader, "InvoiceNumber"),
+        CustomerNumber = SafeString(reader, "CustomerNumber"),
         Purpose = SafeString(reader, "Purpose"),
         Notes = SafeString(reader, "Notes"),
         Department = SafeString(reader, "Department"),
@@ -266,6 +269,7 @@ public partial class KasseRepository
         cmd.Parameters.AddWithValue("$DocumentDate", a.DocumentDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
         cmd.Parameters.AddWithValue("$PartnerName", a.PartnerName ?? "");
         cmd.Parameters.AddWithValue("$InvoiceNumber", a.InvoiceNumber ?? "");
+        cmd.Parameters.AddWithValue("$CustomerNumber", a.CustomerNumber ?? "");
         cmd.Parameters.AddWithValue("$Purpose", a.Purpose ?? "");
         cmd.Parameters.AddWithValue("$Notes", a.Notes ?? "");
         cmd.Parameters.AddWithValue("$Department", a.Department ?? "");

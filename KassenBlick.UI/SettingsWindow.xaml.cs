@@ -97,6 +97,9 @@ public partial class SettingsWindow : Window
             ? $"SharePoint: {(string.IsNullOrWhiteSpace(cfg.SharePointSubFolder) ? "/ (Root)" : cfg.SharePointSubFolder)}"
             : $"Lokal: {cfg.LocalBasePath}";
 
+        // Dokumenttypen als kommagetrennte Zeichenkette ins Textfeld laden
+        TxtDocumentTypes.Text = string.Join(", ", cfg.DocumentTypes);
+
         TxtDbFolder.Text = cfg.DbRelativeFolder;
         TxtInboxFolder.Text = cfg.InboxRelativeFolder;
         TxtHtmlReportFolder.Text = cfg.HtmlReportRelativeFolder;
@@ -480,7 +483,6 @@ public partial class SettingsWindow : Window
         cfg.ShowFinTsDebugLog = ChkShowFinTsDebugLog.IsChecked == true;
         cfg.RecurringRules = _recurringRules.ToList();
 
-
         if (CmbColorTheme.SelectedItem is ColorThemeDefinition selectedTheme)
             cfg.ColorTheme = selectedTheme.Id;
 
@@ -495,6 +497,17 @@ public partial class SettingsWindow : Window
             a.SortOrder = i;
             AppSession.Repo!.UpsertBankAccount(a, AppSession.CurrentActor);
         }
+
+        // Kommagetrennte Dokumenttypen bereinigen, Duplikate entfernen und übernehmen
+        var parsedDocTypes = TxtDocumentTypes.Text
+            .Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (parsedDocTypes.Count > 0)
+            cfg.DocumentTypes = parsedDocTypes;
 
         AppSession.Repo!.SaveSharedOrgSettings(cfg, AppSession.CurrentActor);
         AppSession.SaveConfig(cfg);

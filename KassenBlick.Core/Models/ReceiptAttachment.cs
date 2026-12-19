@@ -14,6 +14,8 @@ public class ReceiptAttachment
     public string TransactionId { get; set; } = "";
     public bool IsReplaced => Status != AttachmentStatus.Active;
     public string TooltipInfo => IsReplaced ? $"Deaktiviert / Ersetzt – Grund: {ReplacementReason}" : $"{DocumentType} ({OriginalFileName}) – Doppelklick zum Öffnen";
+    public string CustomerNumber { get; set; } = "";
+
 
 
     // Dateipfad relativ zum Kassen-Stammordner (z. B. "Belege/2026/2026-03-14_Musterfirma_376-04EUR.pdf")

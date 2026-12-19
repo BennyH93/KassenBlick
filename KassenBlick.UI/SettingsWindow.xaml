@@ -156,12 +156,14 @@
                         <RowDefinition Height="12"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Oben: Kategorien -->
+                    <!-- Zeile 0: Neue Kategorie anlegen -->
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBox x:Name="TxtNewCatName" Width="260" Height="30" Padding="6,4"
-                                 ToolTip="Name der neuen Kategorie (Enter = hinzufügen)" KeyDown="TxtNewCatName_KeyDown"/>
+                     ToolTip="Name der neuen Kategorie (Enter = hinzufügen)" KeyDown="TxtNewCatName_KeyDown"/>
                         <ComboBox x:Name="CmbNewCatSphere" Width="220" Height="30" Margin="6,0,0,0">
                             <ComboBoxItem Content="Ideeller Bereich" IsSelected="True"/>
                             <ComboBoxItem Content="Zweckbetrieb"/>
@@ -172,6 +174,7 @@
                         <Button Content="+ Kategorie" Height="30" Padding="12,0" Margin="8,0,0,0" Background="#D9000D" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnAddCategory_Click"/>
                     </StackPanel>
 
+                    <!-- Zeile 1: Kategorien-Tabelle -->
                     <DataGrid x:Name="GridCategories" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Kürzel (Auto)" Binding="{Binding Id}" Width="115" IsReadOnly="True"/>
@@ -188,14 +191,15 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- Unten: Bereiche / Abteilungen mit ID -->
+                    <!-- Zeile 3: Neuen Bereich / Abteilung anlegen -->
                     <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="Bereiche / Abteilungen:" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <TextBox x:Name="TxtNewDeptName" Width="260" Height="30" Padding="6,4"
-                                 ToolTip="Name des neuen Bereichs (Enter = hinzufügen)" KeyDown="TxtNewDeptName_KeyDown"/>
+                     ToolTip="Name des neuen Bereichs (Enter = hinzufügen)" KeyDown="TxtNewDeptName_KeyDown"/>
                         <Button Content="+ Bereich" Height="30" Padding="12,0" Margin="8,0,0,0" Background="#0F766E" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnAddDepartment_Click"/>
                     </StackPanel>
 
+                    <!-- Zeile 4: Bereiche-Tabelle -->
                     <DataGrid x:Name="GridDepartments" Grid.Row="4" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Kürzel (Auto)" Binding="{Binding Id}" Width="115" IsReadOnly="True"/>
@@ -212,7 +216,8 @@
                     </DataGrid>
                 </Grid>
             </TabItem>
-
+            
+            
             <!-- TAB 4: Konten & Kassen -->
             <TabItem Header="4. Konten &amp; Kassen">
                 <Grid Margin="14">

@@ -41,6 +41,28 @@ public static class DocumentTextExtractor
         };
     }
 
+    /// <summary>Analysiert bereits extrahierten Text (z. B. aus Windows-OCR für gescannte PDFs/Fotos).</summary>
+    public static ExtractedDocumentInfo AnalyzeText(string extractedText, string extension, string ownVereinName = "", string ownOrgAliases = "")
+        => ParseUnstructuredInvoiceText(extractedText ?? "", extension, ownVereinName, ownOrgAliases);
+
+    /// <summary>Liest ein vorangestelltes Datum (YYYY-MM-DD oder DD.MM.YYYY) aus einem Dateinamen aus.</summary>
+    public static DateTime? DetectDateFromFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        string name = Path.GetFileNameWithoutExtension(fileName);
+
+        var iso = Regex.Match(name, @"\b(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b");
+        if (iso.Success && DateTime.TryParseExact(iso.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dtIso))
+            return dtIso;
+
+        var de = Regex.Match(name, @"\b(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])\.(20\d{2})\b");
+        if (de.Success && DateTime.TryParseExact(de.Value, "dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out DateTime dtDe))
+            return dtDe;
+
+        return null;
+    }
+
+
     private static bool IsOwnOrganization(string candidate, string ownVereinName, string ownOrgAliases)
     {
         if (string.IsNullOrWhiteSpace(candidate)) return false;
@@ -251,27 +273,55 @@ public static class DocumentTextExtractor
 
         bool weAreSender = lines.Take(6).Any(l => IsOwnOrganization(l, ownVereinName, ownOrgAliases));
 
-        // Partner erkennen: Eigene Organisation, reine E-Mail-Adressen, PLZ und Kopfzeilen überspringen!
+        // 1. Gezielt nach Banking-/Beleg-Labels suchen ("Zahlungspflichtiger", "Auftraggeber", "Zahlungsempfänger", "Absender")
         string partner = "";
-        for (int i = 0; i < Math.Min(lines.Count, 16); i++)
+        for (int i = 0; i < lines.Count - 1; i++)
         {
-            string l = lines[i];
-            if (l.Length < 4 || l.Length > 70) continue;
-            if (l.Contains('@') && !l.Contains(' ')) continue; // Reine E-Mail-Zeile wie vorstand@mein-verein.de überspringen
-            if (Regex.IsMatch(l, @"^(Rechnung|Quittung|Lieferschein|Seite\s*\d|Datum|Kunden|Auftrag|Bestell|IBAN|BIC|USt|Steuer|Tel|Fax|Mail|E-Mail|www\.|http|\d{5}\s)", RegexOptions.IgnoreCase)) continue;
-            if (IsOwnOrganization(l, ownVereinName, ownOrgAliases)) continue;
-
-            partner = l;
-            break;
+            string lbl = lines[i].TrimEnd(':').Trim();
+            if (Regex.IsMatch(lbl, @"^(Zahlungspflichtiger|Auftraggeber|Zahlungsempfänger|Empfänger|Absender|Von)$", RegexOptions.IgnoreCase))
+            {
+                string next = lines[i + 1].Trim();
+                if (next.Length >= 3 && next.Length <= 70 && !IsOwnOrganization(next, ownVereinName, ownOrgAliases) &&
+                    !Regex.IsMatch(next, @"^(IBAN|BIC|DE\d{2})", RegexOptions.IgnoreCase))
+                {
+                    partner = next;
+                    break;
+                }
+            }
         }
 
-        string purpose = "";
-        int invLineIdx = lines.FindIndex(l => Regex.IsMatch(l, @"^(Rechnung|Betreff)\b", RegexOptions.IgnoreCase));
-        if (invLineIdx >= 0 && invLineIdx + 1 < lines.Count)
+        // 2. Fallback: Erste sinnvolle Kopfzeile nehmen (Labels & eigene Organisation überspringen)
+        if (string.IsNullOrWhiteSpace(partner))
         {
-            string nextLine = lines[invLineIdx + 1];
-            if (nextLine.Length >= 5 && nextLine.Length <= 100 && !nextLine.StartsWith("Vielen Dank", StringComparison.OrdinalIgnoreCase))
-                purpose = nextLine;
+            for (int i = 0; i < Math.Min(lines.Count, 16); i++)
+            {
+                string l = lines[i];
+                if (l.Length < 4 || l.Length > 70) continue;
+                if (l.Contains('@') && !l.Contains(' ')) continue;
+                if (Regex.IsMatch(l, @"^(Überweisung|Umsatzdetails|Rechnung|Quittung|Lieferschein|Seite\s*\d|Datum|Wertstellung|Zahlungsempfänger|Zahlungspflichtiger|Verwendungszweck|Referenz|Kunden|Auftrag|Bestell|IBAN|BIC|USt|Steuer|Tel|Fax|Mail|E-Mail|www\.|http|\d{5}\s)", RegexOptions.IgnoreCase)) continue;
+                if (IsOwnOrganization(l, ownVereinName, ownOrgAliases)) continue;
+
+                partner = l;
+                break;
+            }
+        }
+
+        // Verwendungszweck hinter dem Label "Verwendungszweck" oder hinter "Rechnung/Betreff" erkennen
+        string purpose = "";
+        int vzIdx = lines.FindIndex(l => l.TrimEnd(':').Equals("Verwendungszweck", StringComparison.OrdinalIgnoreCase));
+        if (vzIdx >= 0 && vzIdx + 1 < lines.Count)
+        {
+            purpose = lines[vzIdx + 1].Trim();
+        }
+        else
+        {
+            int invLineIdx = lines.FindIndex(l => Regex.IsMatch(l, @"^(Rechnung|Betreff)\b", RegexOptions.IgnoreCase));
+            if (invLineIdx >= 0 && invLineIdx + 1 < lines.Count)
+            {
+                string nextLine = lines[invLineIdx + 1];
+                if (nextLine.Length >= 5 && nextLine.Length <= 100 && !nextLine.StartsWith("Vielen Dank", StringComparison.OrdinalIgnoreCase))
+                    purpose = nextLine;
+            }
         }
 
         var candidates = CollectAllCandidatesFromText(text, ownVereinName, ownOrgAliases);
@@ -369,6 +419,16 @@ public static class DocumentTextExtractor
         return m.Success ? m.Groups[1].Value.Trim().TrimEnd('.', ',') : "";
     }
 
+    public static string DetectCustomerNumber(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var m = Regex.Match(text,
+            @"(?:Kunden-?Nr\.?|Kundennummer|Debitor(?:-?Nr\.?)?|Customer\s*(?:No\.?|ID))[\s:#\-]*([A-Z0-9][A-Z0-9\-/\.]{2,24})",
+            RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups[1].Value.Trim().TrimEnd('.', ',') : "";
+    }
+
+
     public static string DetectDocumentType(string text, string extension)
     {
         if (extension.Equals(".eml", StringComparison.OrdinalIgnoreCase)) return "E-Mail";
@@ -411,16 +471,46 @@ public static class DocumentTextExtractor
         return max;
     }
 
+
     private static DateTime? DetectInvoiceDate(string text)
     {
-        var labeled = Regex.Match(text, @"(?:Rechnungsdatum|Belegdatum|Datum)[\s:]*(\d{2}\.\d{2}\.20\d{2})", RegexOptions.IgnoreCase);
-        if (labeled.Success && DateTime.TryParseExact(labeled.Groups[1].Value, "dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out DateTime dt1))
+        var deCulture = CultureInfo.GetCultureInfo("de-DE");
+
+        var labeled = Regex.Match(text, @"(?:Rechnungsdatum|Belegdatum|Wertstellung(?:\s*\(Valuta\))?|Datum)[\s:]*(\d{1,2}\.\d{1,2}\.20\d{2})", RegexOptions.IgnoreCase);
+        if (labeled.Success && DateTime.TryParseExact(labeled.Groups[1].Value, new[] { "dd.MM.yyyy", "d.M.yyyy" }, deCulture, DateTimeStyles.None, out DateTime dt1))
             return dt1;
 
-        var any = Regex.Match(text, @"\b(\d{2}\.\d{2}\.20\d{2})\b");
-        if (any.Success && DateTime.TryParseExact(any.Groups[1].Value, "dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out DateTime dt2))
+        var any = Regex.Match(text, @"\b(\d{1,2}\.\d{1,2}\.20\d{2})\b");
+        if (any.Success && DateTime.TryParseExact(any.Groups[1].Value, new[] { "dd.MM.yyyy", "d.M.yyyy" }, deCulture, DateTimeStyles.None, out DateTime dt2))
             return dt2;
+
+        // Deutsche Monatsnamen (z. B. "6. Mär." oder "15. Januar 2026")
+        var monthMatch = Regex.Match(text, @"\b(\d{1,2})\.\s*(Jan|Feb|Mär|Mrz|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zäöü]*\.?(?:\s*(20\d{2}))?\b", RegexOptions.IgnoreCase);
+        if (monthMatch.Success)
+        {
+            int day = int.Parse(monthMatch.Groups[1].Value);
+            int month = monthMatch.Groups[2].Value.ToLowerInvariant() switch
+            {
+                "jan" => 1,
+                "feb" => 2,
+                "mär" or "mrz" => 3,
+                "apr" => 4,
+                "mai" => 5,
+                "jun" => 6,
+                "jul" => 7,
+                "aug" => 8,
+                "sep" => 9,
+                "okt" => 10,
+                "nov" => 11,
+                "dez" => 12,
+                _ => 0
+            };
+            int year = monthMatch.Groups[3].Success ? int.Parse(monthMatch.Groups[3].Value) : DateTime.Today.Year;
+            if (month > 0 && day >= 1 && day <= DateTime.DaysInMonth(year, month))
+                return new DateTime(year, month, day);
+        }
 
         return null;
     }
+
 }
