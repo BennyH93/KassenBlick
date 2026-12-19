@@ -47,6 +47,10 @@ public static class UpdateService
                 return;
             }
 
+            string releaseNotes = doc.RootElement.TryGetProperty("body", out var bodyEl)
+    ? (bodyEl.GetString() ?? "").Trim()
+    : "";
+
             string? exeDownloadUrl = null;
             if (doc.RootElement.TryGetProperty("assets", out var assets))
             {
@@ -69,13 +73,9 @@ public static class UpdateService
                 return;
             }
 
-            var answer = MessageBox.Show(
-                $"Ihre Version: {CurrentVersion}\nOnline: {tag}\n\nEs ist ein Update verfügbar. Möchten Sie die neue KassenBlick.exe jetzt herunterladen und neu starten?",
-                "Update verfügbar",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Information);
+            if (!ShowUpdateAvailableDialog(CurrentVersion, tag, releaseNotes))
+                return;
 
-            if (answer != MessageBoxResult.Yes) return;
 
             string currentExe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule!.FileName!;
             string tempNewExe = Path.Combine(Path.GetTempPath(), $"KassenBlick_{tag}.exe");
@@ -208,4 +208,95 @@ public static class UpdateService
             win.Close();
         }
     }
+    private static bool ShowUpdateAvailableDialog(string currentVersion, string newVersion, string releaseNotes)
+    {
+        var win = new Window
+        {
+            Title = $"Update verfügbar – KassenBlick {newVersion}",
+            Width = 540,
+            Height = 420,
+            Owner = Application.Current.MainWindow,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.CanResize,
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"))
+        };
+
+        var root = new Grid { Margin = new Thickness(18) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        header.Children.Add(new TextBlock
+        {
+            Text = $"Neue Version {newVersion} verfügbar!",
+            FontSize = 16,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A"))
+        });
+        header.Children.Add(new TextBlock
+        {
+            Text = $"Installierte Version: {currentVersion}   →   Neue Version: {newVersion}",
+            FontSize = 12,
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#475569")),
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        Grid.SetRow(header, 0);
+        root.Children.Add(header);
+
+        var notesBox = new TextBox
+        {
+            Text = string.IsNullOrWhiteSpace(releaseNotes)
+                ? "Für dieses Release wurden keine Änderungsnotizen hinterlegt."
+                : releaseNotes,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(10),
+            FontFamily = new FontFamily("Segoe UI"),
+            FontSize = 12.5,
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CBD5E1")),
+            BorderThickness = new Thickness(1)
+        };
+        Grid.SetRow(notesBox, 1);
+        root.Children.Add(notesBox);
+
+        var btnPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0)
+        };
+        var btnLater = new Button
+        {
+            Content = "Später",
+            Height = 34,
+            Padding = new Thickness(14, 0, 14, 0),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var btnUpdate = new Button
+        {
+            Content = "Jetzt herunterladen & neu starten",
+            Height = 34,
+            Padding = new Thickness(16, 0, 16, 0),
+            FontWeight = FontWeights.Bold,
+            BorderThickness = new Thickness(0),
+            IsDefault = true
+        };
+        btnUpdate.SetResourceReference(Control.BackgroundProperty, "ThemePrimaryBrush");
+        btnUpdate.SetResourceReference(Control.ForegroundProperty, "ThemePrimaryForegroundBrush");
+
+        btnLater.Click += (_, _) => win.DialogResult = false;
+        btnUpdate.Click += (_, _) => win.DialogResult = true;
+
+        btnPanel.Children.Add(btnLater);
+        btnPanel.Children.Add(btnUpdate);
+        Grid.SetRow(btnPanel, 2);
+        root.Children.Add(btnPanel);
+
+        win.Content = root;
+        return win.ShowDialog() == true;
+    }
+
 }

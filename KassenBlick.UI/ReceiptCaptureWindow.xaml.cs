@@ -235,7 +235,22 @@ public partial class ReceiptCaptureWindow : Window
         }
     }
 
-    private void MetaField_Changed(object? sender, EventArgs e) => UpdateTargetPathPreview();
+    private void MetaField_Changed(object? sender, EventArgs e)
+    {
+        UpdateDirectionHighlight();
+        UpdateTargetPathPreview();
+    }
+
+    private void UpdateDirectionHighlight()
+    {
+        if (BorderDirection == null || CmbDirection == null) return;
+        bool isExpense = CmbDirection.SelectedIndex == 0;
+        BorderDirection.Background = new System.Windows.Media.SolidColorBrush(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(isExpense ? "#FEE2E2" : "#DCFCE7"));
+        BorderDirection.BorderBrush = new System.Windows.Media.SolidColorBrush(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(isExpense ? "#FCA5A5" : "#86EFAC"));
+    }
+
 
     private void UpdateTargetPathPreview()
     {

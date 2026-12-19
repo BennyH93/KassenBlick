@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private double _savedDetailsWidth = 370;
     private readonly DispatcherTimer _syncTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     private bool _isSyncChecking;
+    private DateTime _lastCounterRefreshUtc = DateTime.MinValue;
+
 
     public MainWindow()
     {

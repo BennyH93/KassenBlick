@@ -104,11 +104,14 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Zahlungsrichtung:" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,2"/>
-                                <ComboBox x:Name="CmbDirection" Height="30" SelectionChanged="MetaField_Changed">
-                                    <ComboBoxItem Content="Ausgabe (Rechnung erhalten)" IsSelected="True"/>
-                                    <ComboBoxItem Content="Einnahme (Rechnung gestellt)"/>
-                                </ComboBox>
+                                <Border x:Name="BorderDirection" Background="#FEE2E2" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="4" Padding="1">
+                                    <ComboBox x:Name="CmbDirection" Height="28" BorderThickness="0" Background="Transparent" SelectionChanged="MetaField_Changed">
+                                        <ComboBoxItem Content="Ausgabe (Rechnung erhalten)" IsSelected="True" Background="#FEE2E2" Foreground="#991B1B" FontWeight="SemiBold"/>
+                                        <ComboBoxItem Content="Einnahme (Rechnung gestellt)" Background="#DCFCE7" Foreground="#166534" FontWeight="SemiBold"/>
+                                    </ComboBox>
+                                </Border>
                             </StackPanel>
+
                         </Grid>
 
                         <!-- Zeile 2: Partner, Rechnungs-Nr. & Kundennummer -->
