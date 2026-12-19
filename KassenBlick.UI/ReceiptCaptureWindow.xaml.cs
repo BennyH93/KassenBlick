@@ -337,22 +337,40 @@ public partial class ReceiptCaptureWindow : Window
         }
     }
 
+    /// <summary>Hilfsklasse für die Anzeigezeile in der Ziel-Buchungsauswahl inkl. Match-Badge.</summary>
+    private sealed class SelectableTxItem
+    {
+        public TransactionEntry Tx { get; init; } = null!;
+        public int Score { get; init; }
+        public string MatchReason { get; init; } = "";
+        public bool IsTopMatch => Score >= 45;
+        public string BadgeText => IsTopMatch ? $"⭐ Vorschlag ({Score}%): {MatchReason}" : "";
+        public Visibility BadgeVisibility => IsTopMatch ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private TransactionEntry? PromptSelectTransaction()
     {
-        var allTx = AppSession.Repo!.SearchTransactions();
         decimal? targetAmt = decimal.TryParse(TxtAmount.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, out decimal a) ? a : null;
+        bool isExpense = CmbDirection.SelectedIndex == 0;
+        DateTime? docDate = DpDocumentDate.SelectedDate;
+        string partner = TxtPartner.Text.Trim();
+        string invNr = TxtInvoiceNumber.Text.Trim();
 
-        // Passende Beträge nach oben sortieren, damit die richtige Buchung sofort sichtbar ist
-        var sorted = allTx
-            .OrderBy(t => targetAmt.HasValue ? Math.Abs(Math.Abs(t.Amount) - targetAmt.Value) : 999999m)
-            .ThenByDescending(t => t.BookingDate)
+        // Alle Buchungen intelligent bewerten (Betrag, Re-Nr., normalisierter Empfänger, Datum)
+        var ranked = AppSession.Matcher!
+            .RankTransactionsForMetadata(targetAmt, isExpense, docDate, partner, invNr)
+            .Select(m => new SelectableTxItem { Tx = m.Transaction, Score = m.ConfidenceScore, MatchReason = m.MatchReason })
             .ToList();
+
+        int topCount = ranked.Count(r => r.IsTopMatch);
 
         var picker = new Window
         {
-            Title = "Ziel-Buchung auswählen",
-            Width = 680,
-            Height = 460,
+            Title = topCount > 0
+                ? $"Ziel-Buchung auswählen ({topCount} passende Vorschläge gefunden)"
+                : "Ziel-Buchung auswählen",
+            Width = 780,
+            Height = 520,
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -366,8 +384,8 @@ public partial class ReceiptCaptureWindow : Window
         Grid.SetRow(searchBox, 0);
         root.Children.Add(searchBox);
 
-        var list = new ListBox { ItemsSource = sorted };
-        list.ItemTemplate = new DataTemplate();
+        var list = new ListBox { ItemsSource = ranked, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        if (topCount > 0) list.SelectedIndex = 0; // Besten Vorschlag direkt vorselektieren
         Grid.SetRow(list, 1);
         root.Children.Add(list);
 
@@ -375,50 +393,93 @@ public partial class ReceiptCaptureWindow : Window
         {
             string q = searchBox.Text.Trim();
             list.ItemsSource = string.IsNullOrEmpty(q)
-                ? sorted
-                : sorted.Where(t => t.PartnerName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                    t.Purpose.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                    t.Amount.ToString("N2").Contains(q)).ToList();
+                ? ranked
+                : ranked.Where(item => item.Tx.PartnerName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                       item.Tx.Purpose.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                       item.Tx.Amount.ToString("N2").Contains(q)).ToList();
         };
 
-        // Kompakte Anzeigezeile pro Buchung (nur der Betrag farbig, Rest ruhig in Schwarz)
-        list.DisplayMemberPath = null;
+        // Anzeigezeile mit optionaler Theme-Hervorhebung und ⭐-Vorschlags-Badge
+        var cardBorder = new FrameworkElementFactory(typeof(Border));
+        cardBorder.SetValue(Border.PaddingProperty, new Thickness(8, 6, 8, 6));
+        cardBorder.SetValue(Border.MarginProperty, new Thickness(0, 2, 0, 2));
+        cardBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        cardBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        cardBorder.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("IsTopMatch") { Converter = new TopMatchBgConverter() });
+        cardBorder.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("IsTopMatch") { Converter = new TopMatchBorderConverter() });
+
+        var outerStack = new FrameworkElementFactory(typeof(StackPanel));
+
+        var badgeBlock = new FrameworkElementFactory(typeof(TextBlock));
+        badgeBlock.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("BadgeText"));
+        badgeBlock.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("BadgeVisibility"));
+        badgeBlock.SetValue(TextBlock.FontSizeProperty, 11.5);
+        badgeBlock.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+        badgeBlock.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 3));
+        badgeBlock.SetResourceReference(TextBlock.ForegroundProperty, "ThemeAccentTextBrush");
 
         var rowPanel = new FrameworkElementFactory(typeof(StackPanel));
         rowPanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        rowPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 5, 4, 5));
 
         var txtDate = new FrameworkElementFactory(typeof(TextBlock));
-        txtDate.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("BookingDate") { StringFormat = "{0:dd.MM.yyyy}  |  " });
+        txtDate.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Tx.BookingDate") { StringFormat = "{0:dd.MM.yyyy}  |  " });
         txtDate.SetValue(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Black);
 
         var txtAmount = new FrameworkElementFactory(typeof(TextBlock));
-        txtAmount.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Amount") { StringFormat = "{0,10:N2} €", ConverterCulture = CultureInfo.CurrentCulture });
-        txtAmount.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Amount") { Converter = new TxAmountColorConverter() });
+        txtAmount.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Tx.Amount") { StringFormat = "{0,10:N2} €", ConverterCulture = CultureInfo.CurrentCulture });
+        txtAmount.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Tx.Amount") { Converter = new TxAmountColorConverter() });
         txtAmount.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         txtAmount.SetValue(TextBlock.MinWidthProperty, 85.0);
         txtAmount.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Right);
 
         var txtInfo = new FrameworkElementFactory(typeof(TextBlock));
-        txtInfo.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(".") { Converter = new TxDetailsOnlyConverter() });
+        txtInfo.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Tx") { Converter = new TxDetailsOnlyConverter() });
         txtInfo.SetValue(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Black);
 
         rowPanel.AppendChild(txtDate);
         rowPanel.AppendChild(txtAmount);
         rowPanel.AppendChild(txtInfo);
 
-        list.ItemTemplate = new DataTemplate { VisualTree = rowPanel };
+        outerStack.AppendChild(badgeBlock);
+        outerStack.AppendChild(rowPanel);
+        cardBorder.AppendChild(outerStack);
 
+        list.ItemTemplate = new DataTemplate { VisualTree = cardBorder };
 
-        var btnOk = new Button { Content = "Auswählen & Zuordnen", Width = 175, Height = 34, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), IsDefault = true };
+        var btnOk = new Button { Content = "Auswählen & Zuordnen", Width = 185, Height = 34, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), IsDefault = true, FontWeight = FontWeights.Bold, BorderThickness = new Thickness(0) };
+        btnOk.SetResourceReference(Control.BackgroundProperty, "ThemePrimaryBrush");
+        btnOk.SetResourceReference(Control.ForegroundProperty, "ThemePrimaryForegroundBrush");
         btnOk.Click += (_, _) => { if (list.SelectedItem != null) picker.DialogResult = true; };
         list.MouseDoubleClick += (_, _) => { if (list.SelectedItem != null) picker.DialogResult = true; };
         Grid.SetRow(btnOk, 2);
         root.Children.Add(btnOk);
 
         picker.Content = root;
-        return picker.ShowDialog() == true ? list.SelectedItem as TransactionEntry : null;
+        return picker.ShowDialog() == true ? (list.SelectedItem as SelectableTxItem)?.Tx : null;
     }
+
+    private sealed class TopMatchBgConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is true
+                ? (Application.Current.TryFindResource("ThemeSoftBgBrush") ?? System.Windows.Media.Brushes.AliceBlue)
+                : System.Windows.Media.Brushes.Transparent;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class TopMatchBorderConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is true
+                ? (Application.Current.TryFindResource("ThemeSoftBorderBrush") ?? System.Windows.Media.Brushes.LightSteelBlue)
+                : System.Windows.Media.Brushes.Transparent;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
 
     private sealed class TxDetailsOnlyConverter : System.Windows.Data.IValueConverter
     {

@@ -23,8 +23,27 @@
 
                 <!-- Datei-Kopfzeile & Duplikat-Warnung -->
                 <StackPanel Grid.Row="0" Margin="0,0,0,8">
-                    <TextBlock x:Name="TxtSourceTitle" Text="Beleg-Vorschau" FontSize="14" FontWeight="Bold" Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtSourceSub" Text="" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                    <!-- Kopierbarer Dateiname (sieht aus wie ein TextBlock, ist aber markierbar) -->
+                    <TextBox x:Name="TxtSourceTitle"
+                             IsReadOnly="True"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             Padding="0"
+                             FontSize="15"
+                             FontWeight="Bold"
+                             Foreground="#0F172A"
+                             TextWrapping="Wrap"/>
+
+                    <!-- Kopierbarer Quellpfad -->
+                    <TextBox x:Name="TxtSourceSub"
+                             IsReadOnly="True"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             Padding="0"
+                             Margin="0,2,0,0"
+                             FontSize="11.5"
+                             Foreground="#64748B"
+                             TextWrapping="Wrap"/>
 
                     <Border x:Name="BannerDuplicate" Visibility="Collapsed" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,8,0,0">
                         <TextBlock x:Name="TxtDuplicateWarning" Foreground="#B91C1C" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
