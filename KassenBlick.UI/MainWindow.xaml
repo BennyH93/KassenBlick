@@ -197,7 +197,32 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Datum" Binding="{Binding BookingDate, StringFormat=dd.MM.yyyy}" Width="88" MinWidth="85" ElementStyle="{StaticResource WrapTextStyle}"/>
                         <DataGridTextColumn Header="Empfänger / Auftraggeber" Binding="{Binding PartnerName}" Width="190" MinWidth="140" ElementStyle="{StaticResource WrapTextStyle}"/>
-                        <DataGridTextColumn Header="Verwendungszweck" Binding="{Binding Purpose}" Width="*" MinWidth="230" ElementStyle="{StaticResource WrapTextStyle}"/>
+                        <!-- Spalte: Status (Beleg-Symbol | Abgelegt-Haken) -->
+                        <DataGridTemplateColumn Header="Zweck / Interne Verwendung" Width="2*" SortMemberPath="PrimaryPurposeDisplay" CanUserSort="True">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center" Margin="2,2">
+                                        <TextBlock Text="{Binding PrimaryPurposeDisplay}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding PrimaryPurposeDisplay}"/>
+                                        <TextBlock Text="{Binding SecondaryBankPurposeDisplay}" FontSize="10.5" FontStyle="Italic"
+                                           Foreground="#94A3B8" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Purpose}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasSecondaryBankPurpose}" Value="False">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
                         <DataGridTextColumn Header="Bereich" Binding="{Binding Department}" Width="120" MinWidth="95" ElementStyle="{StaticResource WrapTextStyle}"/>
                         <DataGridTextColumn Header="Kategorie" Binding="{Binding CategoryName}" Width="135" MinWidth="105" ElementStyle="{StaticResource WrapTextStyle}"/>
                         <DataGridTextColumn Header="Ausgaben" Binding="{Binding ExpenseDisplay}" Width="98" MinWidth="90" ElementStyle="{StaticResource ExpenseTextStyle}"/>
@@ -205,11 +230,11 @@
                         <DataGridTextColumn Header="Saldo" Binding="{Binding RunningBalance, StringFormat={}{0:N2} €}" Width="108" MinWidth="98" ElementStyle="{StaticResource BalanceTextStyle}"/>
 
                         <!-- Spalte: Status (Beleg-Symbol | Abgelegt-Haken) -->
-                        <DataGridTemplateColumn Header="Status" Width="88">
+                        <DataGridTemplateColumn Header="Status" Width="88" SortMemberPath="StatusSortOrder" CanUserSort="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                ToolTip="{Binding StatusTooltip}">
+                                        ToolTip="{Binding StatusTooltip}">
                                         <TextBlock Text="{Binding ReceiptStatusIcon}" FontSize="13.5" VerticalAlignment="Center" MinWidth="18" TextAlignment="Center"/>
                                         <TextBlock Text=" | " Foreground="#CBD5E1" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding FiledCheckmark}" Foreground="#059669" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center" MinWidth="18" TextAlignment="Center"/>

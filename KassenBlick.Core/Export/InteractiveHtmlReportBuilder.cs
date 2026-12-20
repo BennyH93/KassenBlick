@@ -37,26 +37,30 @@ public static class InteractiveHtmlReportBuilder
             accountRows.Add(new { name = acc.DisplayName, start = startBal, end = endBal, diff = endBal - startBal });
         }
 
-        var groupMap = new Dictionary<string, (decimal Out, decimal In, bool IsTransfer, bool IsDonation)>(StringComparer.OrdinalIgnoreCase);
+        var groupMap = new Dictionary<string, (decimal Out, decimal In, bool IsTransfer, bool IsDonation, bool IsUncat)>(StringComparer.OrdinalIgnoreCase);
+        groupMap["Interne Umbuchungen"] = (0m, 0m, true, false, false);
         foreach (var tx in yearTransactions)
         {
-            bool isTransfer = tx.Sphere.StartsWith("Geldtransfer", StringComparison.OrdinalIgnoreCase);
+            bool isTransfer = tx.Sphere.StartsWith("Geldtransfer", StringComparison.OrdinalIgnoreCase)
+               || tx.Sphere.Contains("Umbuchung", StringComparison.OrdinalIgnoreCase);
+
             bool isDonation = tx.CategoryName.Contains("Spende", StringComparison.OrdinalIgnoreCase) && !tx.CategoryName.Contains("Blutspende", StringComparison.OrdinalIgnoreCase);
+            bool isUncat = !isTransfer && !isDonation && string.IsNullOrWhiteSpace(tx.CategoryName);
             string label = isTransfer ? "Interne Umbuchungen"
                          : isDonation ? "Spenden"
-                         : !string.IsNullOrWhiteSpace(tx.CategoryName) ? tx.CategoryName
-                         : !string.IsNullOrWhiteSpace(tx.Department) ? tx.Department
-                         : "Sonstiges / Unbekannt";
+                         : isUncat ? "Nicht kategorisiert"
+                         : tx.CategoryName;
 
-            if (!groupMap.TryGetValue(label, out var cur)) cur = (0m, 0m, isTransfer, isDonation);
+            if (!groupMap.TryGetValue(label, out var cur)) cur = (0m, 0m, isTransfer, isDonation, isUncat);
             if (tx.Amount < 0) cur.Out += Math.Abs(tx.Amount);
             else cur.In += tx.Amount;
             groupMap[label] = cur;
         }
 
         var categoryRows = groupMap
-            .Select(kv => new { name = kv.Key, ausgaben = kv.Value.Out, einnahmen = kv.Value.In, saldo = kv.Value.In - kv.Value.Out, isTransfer = kv.Value.IsTransfer, isDonation = kv.Value.IsDonation })
-            .OrderBy(r => r.isTransfer || r.isDonation).ThenBy(r => r.name).ToList();
+            .Select(kv => new { name = kv.Key, ausgaben = kv.Value.Out, einnahmen = kv.Value.In, saldo = kv.Value.In - kv.Value.Out, isTransfer = kv.Value.IsTransfer, isDonation = kv.Value.IsDonation, isUncat = kv.Value.IsUncat })
+            .OrderBy(r => (r.isTransfer || r.isDonation) ? 2 : r.isUncat ? 1 : 0).ThenBy(r => r.name).ToList();
+
 
         var accNames = accounts.ToDictionary(a => a.Id, a => a.DisplayName);
         var runningByTxId = new Dictionary<string, decimal>();
@@ -93,6 +97,7 @@ public static class InteractiveHtmlReportBuilder
                 account = accNames.TryGetValue(tx.BankAccountId, out var n) ? n : "",
                 partner = tx.PartnerName,
                 purpose = tx.Purpose,
+                notes = tx.InternalNotes,
                 dept = tx.Department,
                 cat = tx.CategoryName,
                 invNo = tx.InvoiceNumber,
@@ -118,7 +123,7 @@ public static class InteractiveHtmlReportBuilder
 <title>Kassenbericht __VEREIN__ – __YEAR__</title>
 <style>
   * { box-sizing:border-box; -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
-  html, body { max-width:100%; overflow-x:hidden; font-family:'Segoe UI',system-ui,sans-serif; background:#f1f5f9; color:#0f172a; margin:0; padding:12px; }
+    html, body { max-width:100%; overflow-x:clip; font-family:'Segoe UI',system-ui,sans-serif; background:#f1f5f9; color:#0f172a; margin:0; padding:12px; }
   .wrap { max-width:1380px; margin:0 auto; width:100%; }
   .top { background:#1e293b; color:#fff; padding:14px 18px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
   .top h1 { margin:0; font-size:18px; }
@@ -142,13 +147,33 @@ public static class InteractiveHtmlReportBuilder
   .kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:9px 11px; min-width:0; }
   .kpi .lbl { font-size:11px; color:#64748b; font-weight:600; }
   .kpi .val { font-size:16px; font-weight:800; margin-top:2px; }
-  .chart { display:flex; align-items:flex-end; gap:8px; height:260px; padding:20px 4px 6px 4px; border-bottom:2px solid #cbd5e1; overflow-x:auto; width:100%; }
-  .bar-grp { display:flex; flex-direction:column; align-items:center; min-width:48px; flex:1; }
-  .bars { display:flex; align-items:flex-end; gap:3px; height:205px; }
-  .bar { width:14px; border-radius:4px 4px 0 0; }
+    .uncat td { background:#fffbeb !important; color:#92400e; font-weight:600; }
+  .chart-stage { position:relative; height:245px; margin:14px 4px 0 64px; border-bottom:2px solid #94a3b8; border-left:1px solid #cbd5e1; }
+  .grid-line { position:absolute; left:0; right:0; border-top:1px dashed #e2e8f0; pointer-events:none; }
+  .grid-lbl { position:absolute; left:-62px; top:-8px; width:56px; text-align:right; font-size:10.5px; color:#64748b; font-variant-numeric:tabular-nums; }
+  .chart-cols { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:space-around; padding:0 8px; gap:4px; }
+  .bar-col { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; min-width:22px; }
+  .bars { display:flex; align-items:flex-end; justify-content:center; gap:3px; height:100%; width:100%; }
+  .bar { width:13px; max-width:44%; border-radius:3px 3px 0 0; }
   .bar.out { background:#dc2626 !important; }
   .bar.in { background:#10b981 !important; }
-  .bar-lbl { font-size:10px; text-align:center; margin-top:6px; color:#334155; max-width:68px; word-wrap:break-word; }
+  .chart-x-labels { display:flex; justify-content:space-around; margin-left:64px; padding:0 8px; gap:4px; height:96px; }
+  .x-lbl-slot { flex:1; position:relative; min-width:22px; }
+  .x-lbl-text { position:absolute; top:8px; right:45%; transform:rotate(-42deg); transform-origin:top right; white-space:nowrap; font-size:11px; font-weight:600; color:#334155; }
+  .uncat td { background:#fffbeb !important; color:#92400e; font-weight:600; }
+  .chart-stage { position:relative; height:245px; margin:14px 4px 0 64px; border-bottom:2px solid #94a3b8; border-left:1px solid #cbd5e1; }
+  .grid-line { position:absolute; left:0; right:0; border-top:1px dashed #e2e8f0; pointer-events:none; }
+  .grid-lbl { position:absolute; left:-62px; top:-8px; width:56px; text-align:right; font-size:10.5px; color:#64748b; font-variant-numeric:tabular-nums; }
+  .chart-cols { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:space-around; padding:0 8px; gap:4px; }
+  .bar-col { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; min-width:22px; }
+  .bars { display:flex; align-items:flex-end; justify-content:center; gap:3px; height:100%; width:100%; }
+  .bar { width:13px; max-width:44%; border-radius:3px 3px 0 0; }
+  .bar.out { background:#dc2626 !important; }
+  .bar.in { background:#10b981 !important; }
+  .chart-x-labels { display:flex; justify-content:space-around; margin-left:64px; padding:0 8px; gap:4px; height:96px; }
+  .x-lbl-slot { flex:1; position:relative; min-width:22px; }
+  .x-lbl-text { position:absolute; top:8px; right:45%; transform:rotate(-42deg); transform-origin:top right; white-space:nowrap; font-size:11px; font-weight:600; color:#334155; }
+
   .search { width:100%; max-width:340px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; }
   .beleg-badge { display:inline-block; background:#e0f2fe; color:#0369a1; padding:3px 7px; border-radius:5px; text-decoration:none; font-size:11.5px; font-weight:600; margin:1px 0; border:1px solid #bae6fd; }
   .beleg-id { background:#0369a1; color:#fff; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; margin-right:4px; }
@@ -173,6 +198,34 @@ public static class InteractiveHtmlReportBuilder
   tbody tr:nth-child(even) td { background:#f8fafc; }
   tbody tr.sumrow td { background:#ecfdf5 !important; }
   tbody tr.special td { background:#f1f5f9; }
+
+    /* Tabellenkopf bleibt beim Runterscrollen oben am Browserfenster kleben */
+  thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #f1f5f9;
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+  }
+  @media screen and (min-width: 901px) {
+      #cardJournal, #cardJournal .tbl-wrap {
+          overflow: visible !important;
+      }
+  }
+  /* Tabellenkopf bleibt beim Runterscrollen oben am Browserfenster kleben */
+  thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #f1f5f9;
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+  }
+  @media screen and (min-width: 901px) {
+      #cardJournal, #cardJournal .tbl-wrap {
+          overflow: visible !important;
+      }
+  }
+
 
   /* Druck-Layout: Seite 1 Übersicht 50:50 im Querformat, ab Buchungstabelle Hochkant */
   @page { size: A4 landscape; margin: 8mm; }
@@ -207,7 +260,7 @@ public static class InteractiveHtmlReportBuilder
     <label><input type="checkbox" id="chkAccounts" checked onchange="render()"> Konten-Spiegel</label>
     <label><input type="checkbox" id="chkCategories" checked onchange="render()"> Kategorien</label>
     <label><input type="checkbox" id="chkChart" checked onchange="render()"> Diagramm</label>
-    <label><input type="checkbox" id="chkIncludeDonations" onchange="render()"> Spenden einbeziehen</label>
+    <label><input type="checkbox" id="chkIncludeDonations" checked onchange="render()"> Spenden einbeziehen</label>
     <label><input type="checkbox" id="chkIncludeTransfers" onchange="render()"> Umbuchungen einbeziehen</label>
     <label><input type="checkbox" id="chkJournal" checked onchange="render()"> Buchungen &amp; Belege</label>
   </div>
@@ -276,11 +329,17 @@ function render() {
   document.getElementById('tbAccounts').innerHTML = DATA.accounts.map(a => `<tr><td>${a.name}</td><td class="num">${fmt(a.start)}</td><td class="num">${fmt(a.end)}</td><td class="num ${a.diff>=0?'pos':'neg'}">${fmt(a.diff)}</td></tr>`).join('') + `<tr class="sumrow"><td>Gesamt</td><td class="num">${fmt(DATA.sumStart)}</td><td class="num">${fmt(DATA.sumEnd)}</td><td class="num ${totalDiff>=0?'pos':'neg'}">${fmt(totalDiff)}</td></tr>`;
   document.getElementById('kpiBox').innerHTML = `<div class="kpi"><div class="lbl">Anfangsbestand ${DATA.year}</div><div class="val">${fmt(DATA.sumStart)}</div></div><div class="kpi"><div class="lbl">Endbestand ${DATA.year}</div><div class="val">${fmt(DATA.sumEnd)}</div></div><div class="kpi"><div class="lbl">Jahres-Saldo ${DATA.year}</div><div class="val ${totalDiff>=0?'pos':'neg'}">${fmt(totalDiff)}</div></div>`;
   let sumOut = 0, sumIn = 0; const activeCats = DATA.categories.filter(isIncluded);
-  const catRows = DATA.categories.map(c => { if (isIncluded(c)) { sumOut += c.ausgaben; sumIn += c.einnahmen; } return `<tr class="${(c.isDonation||c.isTransfer)?'special':''}"><td>${c.name}</td><td class="num neg">${fmt(c.ausgaben)}</td><td class="num pos">${fmt(c.einnahmen)}</td><td class="num ${c.saldo>=0?'pos':'neg'}">${fmt(c.saldo)}</td></tr>`; }).join('');
+  const fmtShort = v => v.toLocaleString('de-DE', {maximumFractionDigits:0}) + ' €';
+  const niceCeil = v => { if (v <= 0) return 100; const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=4?4:f<=5?5:f<=8?8:10) * e; };
+  const catRows = DATA.categories.map(c => { if (isIncluded(c)) { sumOut += c.ausgaben; sumIn += c.einnahmen; } const cls = c.isUncat ? 'uncat' : (c.isDonation||c.isTransfer) ? 'special' : ''; return `<tr class="${cls}"><td>${c.isUncat ? '⚠️ ' + c.name : c.name}</td><td class="num neg">${fmt(c.ausgaben)}</td><td class="num pos">${fmt(c.einnahmen)}</td><td class="num ${c.saldo>=0?'pos':'neg'}">${fmt(c.saldo)}</td></tr>`; }).join('');
   const excluded = [...(!incDon ? ['Spenden'] : []), ...(!incTrf ? ['int. Buchungen'] : [])];
   document.getElementById('tbCategories').innerHTML = catRows + `<tr class="sumrow"><td>${excluded.length ? 'Gesamt (ohne ' + excluded.join(' & ') + ')' : 'Gesamt (alle Buchungen)'}</td><td class="num neg">${fmt(sumOut)}</td><td class="num pos">${fmt(sumIn)}</td><td class="num ${(sumIn-sumOut)>=0?'pos':'neg'}">${fmt(sumIn-sumOut)}</td></tr>`;
-  const maxVal = Math.max(1, ...activeCats.flatMap(c => [c.ausgaben, c.einnahmen]));
-  document.getElementById('chartBox').innerHTML = activeCats.map(c => `<div class="bar-grp" title="${c.name}"><div class="bars"><div class="bar out" style="height:${Math.round((c.ausgaben/maxVal)*190)}px"></div><div class="bar in" style="height:${Math.round((c.einnahmen/maxVal)*190)}px"></div></div><div class="bar-lbl">${c.name}</div></div>`).join('');
+  const scaleMax = niceCeil(Math.max(1, ...activeCats.flatMap(c => [c.ausgaben, c.einnahmen])));
+  const gridHtml = [0, 0.25, 0.5, 0.75, 1].map(t => `<div class="grid-line" style="bottom:${t*100}%;${t===0?'border-top:none;':''}"><span class="grid-lbl">${fmtShort(scaleMax*t)}</span></div>`).join('');
+  const colsHtml = activeCats.map(c => `<div class="bar-col" title="${c.name}&#10;Ausgaben: ${fmt(c.ausgaben)}&#10;Einnahmen: ${fmt(c.einnahmen)}"><div class="bars"><div class="bar out" style="height:${((c.ausgaben/scaleMax)*100).toFixed(1)}%"></div><div class="bar in" style="height:${((c.einnahmen/scaleMax)*100).toFixed(1)}%"></div></div></div>`).join('');
+  const xLabelsHtml = activeCats.map(c => `<div class="x-lbl-slot"><span class="x-lbl-text">${c.name}</span></div>`).join('');
+  document.getElementById('chartBox').innerHTML = `<div class="chart-stage">${gridHtml}<div class="chart-cols">${colsHtml}</div></div><div class="chart-x-labels">${xLabelsHtml}</div>`;
+
   renderJournal();
 }
 function renderJournal() {
@@ -306,7 +365,12 @@ function renderJournal() {
     const inv = r.invNo ? `<div style="font-size:11px;color:#64748b;">Re-Nr.: ${r.invNo}</div>` : '';
     const outStr = r.amount < 0 ? fmt(Math.abs(r.amount)) : '';
     const inStr = r.amount > 0 ? fmt(r.amount) : '';
-    return `<tr><td class="c-nr" style="color:#64748b;font-family:Consolas,monospace;">#${String(r.nr).padStart(3,'0')}</td><td class="c-date">${r.date}</td><td class="c-acc">${r.account}</td><td class="c-partner">${r.partner}</td><td class="c-purpose">${r.purpose}${inv}</td><td class="c-cat">${r.cat}</td><td class="num c-out neg">${outStr}</td><td class="num c-in pos">${inStr}</td><td class="num c-saldo" style="font-weight:700;color:#0f172a;">${fmt(r.saldo)}</td><td class="c-beleg">${links}</td></tr>`;
+        const hasNotes = r.notes && r.notes.trim().length > 0;
+        const purposeHtml = hasNotes
+      ? `<div style="font-weight:600;color:#0f172a;">${r.notes}</div>${(r.purpose && r.purpose.trim() !== r.notes.trim()) ? `<div style="font-size:10px;font-style:italic;color:#94a3b8;margin-top:2px;line-height:1.25;">Bank: ${r.purpose}</div>` : ''}`
+      : `<div style="color:#475569;">${r.purpose || ''}</div>`;
+    const catHtml = r.cat ? r.cat : `<span style="color:#b45309;font-style:italic;">Nicht kategorisiert</span>`;
+    return `<tr><td class="c-nr" style="color:#64748b;font-family:Consolas,monospace;">#${String(r.nr).padStart(3,'0')}</td><td class="c-date">${r.date}</td><td class="c-acc">${r.account}</td><td class="c-partner">${r.partner}</td><td class="c-purpose">${purposeHtml}${inv}</td><td class="c-cat">${catHtml}</td><td class="num c-out neg">${outStr}</td><td class="num c-in pos">${inStr}</td><td class="num c-saldo" style="font-weight:700;color:#0f172a;">${fmt(r.saldo)}</td><td class="c-beleg">${links}</td></tr>`;
   }).join('');
   applyColVisibility();
 }

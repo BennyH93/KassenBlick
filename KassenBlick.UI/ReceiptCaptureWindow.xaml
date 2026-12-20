@@ -227,20 +227,25 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="6"/>
                                 <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="6"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Speichern (als offener Beleg)" Height="34" Padding="14,0"
+                            <Button Grid.Column="0" Content="Speichern (als offener Beleg)" Height="34" Padding="10,0"
                                     Background="{DynamicResource ThemeSoftBgBrush}" BorderBrush="{DynamicResource ThemeSoftBorderBrush}"
                                     Foreground="{DynamicResource ThemeAccentTextBrush}" FontWeight="SemiBold" Click="BtnPreCapture_Click"/>
-                            <Button x:Name="BtnDiscardInbox" Grid.Column="2" Content="Verwerfen" Height="34" Padding="12,0"
+                            <Button x:Name="BtnSkipInbox" Grid.Column="2" Content="⏭️ Überspringen" Height="34" Padding="10,0"
+                                    ToolTip="Diesen Beleg vorerst in der Ablage lassen und direkt zum nächsten springen" Click="BtnSkipInbox_Click"/>
+                            <Button x:Name="BtnDiscardInbox" Grid.Column="4" Content="Verwerfen" Height="34" Padding="10,0"
                                     Visibility="Collapsed" Background="#FEE2E2" BorderBrush="#FCA5A5" Foreground="#B91C1C"
                                     ToolTip="Diesen Anhang dauerhaft ignorieren / nicht übernehmen" Click="BtnDiscard_Click"/>
-                            <Button Grid.Column="4" Content="Abbrechen / Später" Height="34" Padding="12,0"
-                                    ToolTip="Vorgang abbrechen – E-Mail bleibt in der Ablage erhalten" Click="BtnCancel_Click"/>
+                            <Button Grid.Column="6" Content="Abbrechen" Height="34" Padding="10,0"
+                                    ToolTip="Stapel-Bearbeitung komplett beenden" Click="BtnCancel_Click"/>
                         </Grid>
+
                     </StackPanel>
                 </StackPanel>
             </Grid>

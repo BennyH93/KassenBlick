@@ -70,6 +70,26 @@ public class TransactionEntry
     !string.IsNullOrWhiteSpace(Department) &&
     !string.IsNullOrWhiteSpace(CategoryId);
 
+    /// <summary>Sortierreihenfolge für die kombinierte Status-Spalte: 0 = Beleg fehlt, 1 = Beleg da (Entwurf), 2 = Abgelegt &amp; festgeschrieben.</summary>
+    public int StatusSortOrder =>
+        IsFiled ? 2 :
+        (HasActiveAttachment || IsEigenbeleg) ? 1 : 0;
+
+    /// <summary>Haupttext in der Tabelle: Interne Bemerkung (falls vorhanden), sonst Bank-Verwendungszweck.</summary>
+    public string PrimaryPurposeDisplay =>
+        !string.IsNullOrWhiteSpace(InternalNotes) ? InternalNotes.Trim() : Purpose;
+
+    /// <summary>Zeigt den Bank-Zweck klein darunter an, wenn eine abweichende Interne Bemerkung gepflegt ist.</summary>
+    public string SecondaryBankPurposeDisplay =>
+        (!string.IsNullOrWhiteSpace(InternalNotes) && !string.IsNullOrWhiteSpace(Purpose) &&
+         !string.Equals(InternalNotes.Trim(), Purpose.Trim(), StringComparison.OrdinalIgnoreCase))
+            ? $"Bank: {Purpose.Trim()}"
+            : "";
+
+    public bool HasSecondaryBankPurpose => !string.IsNullOrEmpty(SecondaryBankPurposeDisplay);
+
+
+
     public string FiledCheckmark => IsFiled ? "✔" : "";
 
     public string FiledTooltip

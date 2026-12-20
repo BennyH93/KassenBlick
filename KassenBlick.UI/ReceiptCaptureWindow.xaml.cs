@@ -83,6 +83,8 @@ public partial class ReceiptCaptureWindow : Window
             Title = "Offenen Beleg bearbeiten / zuordnen";
             PanelActionsFixedTx.Visibility = Visibility.Collapsed;
             PanelActionsInbox.Visibility = Visibility.Visible;
+            BtnSkipInbox.Visibility = Visibility.Collapsed;
+
             TxtContextInfo.Text = "Offener Beleg bearbeiten: Ändere die Metadaten oder ordne den Beleg jetzt einer Buchung zu.";
 
             CmbDirection.SelectedIndex = _editingAttachment.IsExpense ? 0 : 1;
@@ -124,6 +126,7 @@ public partial class ReceiptCaptureWindow : Window
         {
             PanelActionsFixedTx.Visibility = Visibility.Collapsed;
             PanelActionsInbox.Visibility = Visibility.Visible;
+            BtnSkipInbox.Visibility = Visibility.Visible;
             TxtContextInfo.Text = "Neuer Beleg aus der Ablage: Prüfe die erkannten Daten und ordne ihn einer Buchung zu – oder erfasse ihn vorab als offenen Beleg.";
         }
 
@@ -304,8 +307,12 @@ public partial class ReceiptCaptureWindow : Window
 
     private async Task ArchiveAsync(TransactionEntry? targetTx)
     {
+        var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
         try
         {
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            IsEnabled = false;
+
             DateTime docDate = DpDocumentDate.SelectedDate ?? DateTime.Today;
             bool isExpense = CmbDirection.SelectedIndex == 0;
             string partner = TxtPartner.Text.Trim();
@@ -353,7 +360,6 @@ public partial class ReceiptCaptureWindow : Window
                     created.CustomerNumber = custNr;
                     AppSession.Repo!.UpdateUnassignedAttachmentDetails(created, AppSession.CurrentActor);
                 }
-
             }
 
             // Fehlende Metadaten auf Wunsch direkt in die Ziel-Buchung übernehmen
@@ -385,7 +391,13 @@ public partial class ReceiptCaptureWindow : Window
         {
             MessageBox.Show(ex.Message, "Fehler beim Archivieren des Belegs", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        finally
+        {
+            IsEnabled = true;
+            System.Windows.Input.Mouse.OverrideCursor = previousCursor;
+        }
     }
+
 
     /// <summary>Hilfsklasse für die Anzeigezeile in der Ziel-Buchungsauswahl inkl. Match-Badge.</summary>
     private sealed class SelectableTxItem

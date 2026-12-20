@@ -23,10 +23,11 @@ public class AppConfig
     public string InboxRelativeFolder { get; set; } = "";
     public string ExpensePathTemplate { get; set; } = "ausgang/{Jahr}";
     public string IncomePathTemplate { get; set; } = "eingang/{Jahr}";
-    public string ReceiptFileNameTemplate { get; set; } = "{Datum} {BelegNr} {Partner} {RechnungsNr} {Typ}";
+    public string ReceiptFileNameTemplate { get; set; } = "{BelegID} {Typ} {Partner} {RechnungsNr}";
     public List<string> DocumentTypes { get; set; } = new()
     {
         "Rechnung",
+        "Gutschrift",
         "Quittung",
         "Spendenbescheinigung",
         "E-Mail",

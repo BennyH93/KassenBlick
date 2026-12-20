@@ -550,6 +550,32 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(ex.Message, "Zuordnung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            TxtStatusBar.Text = $"⏳ Ordne Beleg '{att.StoredFileName}' zu und synchronisiere...";
+
+            await AppSession.RefreshStorageTokenIfNeededAsync();
+            string? warning = await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, targetTx, AppSession.CurrentActor);
+            if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
+
+            ReloadTransactions();
+            await RefreshReceiptCountersAsync();
+            TxtStatusBar.Text = $"✔ Beleg '{att.StoredFileName}' zugeordnet.";
+
+            if (!string.IsNullOrWhiteSpace(warning))
+                MessageBox.Show(warning, "Hinweis zum Beleg-Archiv", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Zuordnung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = previousCursor;
+        }
+
     }
 
 
