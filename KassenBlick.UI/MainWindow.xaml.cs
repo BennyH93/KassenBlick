@@ -47,6 +47,16 @@ public partial class MainWindow : Window
             await RefreshReceiptCountersAsync();
         };
 
+        Activated += async (_, _) =>
+        {
+            if ((DateTime.UtcNow - _lastCounterRefreshUtc).TotalSeconds >= 5)
+            {
+                _lastCounterRefreshUtc = DateTime.UtcNow;
+                await RefreshReceiptCountersAsync();
+            }
+        };
+
+
     }
 
     public void UpdateSyncStatusBar()
@@ -79,6 +89,7 @@ public partial class MainWindow : Window
         if (_isSyncChecking || !AppSession.IsRemoteConfigured || AppSession.Sync == null) return;
         if (!NetworkInterface.GetIsNetworkAvailable())
         {
+            await RefreshReceiptCountersAsync();
             UpdateSyncStatusBar();
             return;
         }
@@ -726,14 +737,20 @@ public partial class MainWindow : Window
                     foreach (string relPath in files)
                     {
                         bool cont = await ProcessSingleInboxFileAsync(relPath);
+                        // Sofort nach jedem einzelnen Beleg die sichtbaren Zähler & Buchungs-Icons aktualisieren!
+                        ReloadTransactions();
+                        await RefreshReceiptCountersAsync();
                         if (!cont) break;
                     }
                 }
                 else if (lb.SelectedIndex >= 0 && lb.SelectedIndex < files.Count)
                 {
                     await ProcessSingleInboxFileAsync(files[lb.SelectedIndex]);
+                    ReloadTransactions();
+                    await RefreshReceiptCountersAsync();
                 }
             }
+
 
             ReloadTransactions();
             await RefreshReceiptCountersAsync();
