@@ -195,6 +195,7 @@ public partial class KasseRepository
         cmd.Parameters.AddWithValue("$Id", transactionId);
 
         if (cmd.ExecuteNonQuery() == 0)
+            // Hier wird bei einem Test angehalten... muss so!!
             throw new InvalidOperationException("Buchung nicht gefunden oder bereits festgeschrieben.");
 
         AppendAuditEntry(conn, tx, actor, "TRANSACTION_LOCKED_GOBD", "Transaction", transactionId, new { LockedAt = nowIso, LockedBy = actor });

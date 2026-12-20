@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="../Kassenblick.Tests/Kassenblick.Tests/Kassenblick.Tests.csproj" />
   <Project Path="KassenBlick.Core/KassenBlick.Core.csproj" />
+  <Project Path="Kassenblick.Tests/Kassenblick.Tests.csproj" />
   <Project Path="KassenBlick.UI/KassenBlick.UI.csproj" />
 </Solution>
