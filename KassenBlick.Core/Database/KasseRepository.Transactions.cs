@@ -48,10 +48,6 @@ public partial class KasseRepository
                         DocumentType = $DocumentType,
                         CustomerNumber = $CustomerNumber,
                         UpdatedAt = $UpdatedAt
-                        DocumentType = $DocumentType,
-                        CustomerNumber = $CustomerNumber,
-                        UpdatedAt = $UpdatedAt
-
                     WHERE Id = $Id;
                     """;
                 updateLockedCmd.Parameters.AddWithValue("$Sphere", entry.Sphere);
@@ -90,7 +86,7 @@ public partial class KasseRepository
                 Purpose, CategoryId, Sphere, CategoryName,
                 ApprovedBy, InternalNotes, IsEigenbeleg, Status, LockedAt, LockedBy,
                 StornoOfTransactionId, CreatedAt, UpdatedAt, Department,
-                InvoiceNumber, InvoiceDate, DocumentType, CustomerNumber, InvoiceDate, DocumentType
+                InvoiceNumber, InvoiceDate, DocumentType, CustomerNumber
             ) VALUES (
                 $Id, $BankAccountId, $ExternalTransactionHash, $BookingDate, $ValueDate, $Amount,
                 $PartnerName, $PartnerIban, $PartnerBic, $BookingText, $EndToEndId, $MandateId,
@@ -98,7 +94,7 @@ public partial class KasseRepository
                 $Purpose, $CategoryId, $Sphere, $CategoryName,
                 $ApprovedBy, $InternalNotes, $IsEigenbeleg, $Status, $LockedAt, $LockedBy,
                 $StornoOfTransactionId, $CreatedAt, $UpdatedAt, $Department,
-                $InvoiceNumber, $InvoiceDate, $DocumentType, $CustomerNumber, $InvoiceDate, $DocumentType
+                $InvoiceNumber, $InvoiceDate, $DocumentType, $CustomerNumber
             )
             ON CONFLICT(Id) DO UPDATE SET
                 CategoryId = excluded.CategoryId,
@@ -121,10 +117,9 @@ public partial class KasseRepository
                 UpdatedAt = excluded.UpdatedAt,
                 Department = excluded.Department,
                 InvoiceNumber = excluded.InvoiceNumber,
+                InvoiceDate = excluded.InvoiceDate,
                 DocumentType = excluded.DocumentType,
                 CustomerNumber = excluded.CustomerNumber;
-                InvoiceDate = excluded.InvoiceDate,
-                DocumentType = excluded.DocumentType;
             """;
 
         BindTransactionParameters(cmd, entry);
@@ -148,6 +143,7 @@ public partial class KasseRepository
         AppendAuditEntry(conn, tx, actor, "TRANSACTION_SAVED", "Transaction", entry.Id, entry);
         tx.Commit();
     }
+
 
     public void EnrichExistingTransactionByHash(string externalHash, TransactionEntry enriched)
     {
