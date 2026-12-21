@@ -413,14 +413,13 @@ public partial class TransactionDetailWindow : Window
         }
     }
 
-    private async void BtnSave_Click(object sender, RoutedEventArgs e)
+    private async Task<bool> SaveChangesCoreAsync()
     {
         var changes = new List<string>();
         string oldCat = _tx.CategoryName, oldApproved = _tx.ApprovedBy, oldNotes = _tx.InternalNotes, oldInv = _tx.InvoiceNumber;
         string oldCustNo = _tx.CustomerNumber;
         _tx.CustomerNumber = TxtCustomerNumber.Text.Trim();
         if (oldCustNo != _tx.CustomerNumber) changes.Add($"Kunden-Nr.: '{oldCustNo}' -> '{_tx.CustomerNumber}'");
-
 
         if (CmbCategories.SelectedItem is BookingCategory cat && !string.IsNullOrWhiteSpace(cat.Id))
         {
@@ -452,7 +451,7 @@ public partial class TransactionDetailWindow : Window
             if (!decimal.TryParse(TxtEditAmount.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, out decimal newAmt))
             {
                 MessageBox.Show("Bitte einen gültigen Betrag eingeben (z. B. -12,50).", "Ungültiger Betrag", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
             string newPartner = TxtEditPartner.Text.Trim();
             string newIban = TxtEditIban.Text.Trim().Replace(" ", "").ToUpperInvariant();
@@ -465,12 +464,29 @@ public partial class TransactionDetailWindow : Window
         }
 
         if (changes.Count > 0)
-            AppSession.Repo.AppendAuditEntry(AppSession.CurrentActor, _editModeUnlocked ? "Grunddaten-Korrektur (abgelegt)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (abgelegt)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
+            AppSession.Repo!.AppendAuditEntry(AppSession.CurrentActor, _editModeUnlocked ? "Grunddaten-Korrektur (abgelegt)" : (_tx.Status == BookingStatus.Locked ? "Nachträgliche Korrektur (abgelegt)" : "Bearbeitet"), "Transaction", _tx.Id, string.Join(" | ", changes));
 
         AppSession.Repo!.SaveTransaction(_tx, AppSession.CurrentActor);
         await AppSession.Sync!.PushAfterSaveAsync();
         HasChanges = true;
-        Close();
+        return true;
+    }
+
+    private async void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            IsEnabled = false;
+            if (await SaveChangesCoreAsync())
+                Close();
+        }
+        finally
+        {
+            IsEnabled = true;
+            Mouse.OverrideCursor = previousCursor;
+        }
     }
 
     private async void BtnLockBuchung_Click(object sender, RoutedEventArgs e)
@@ -481,8 +497,6 @@ public partial class TransactionDetailWindow : Window
         if (CmbDepartments.SelectedItem == null || string.IsNullOrWhiteSpace(CmbDepartments.SelectedItem.ToString())) missing.Add("• 'Bereich' wurde noch nicht gewählt");
         if (CmbCategories.SelectedItem is not BookingCategory cat || string.IsNullOrWhiteSpace(cat.Id)) missing.Add("• 'Kategorie' wurde noch nicht gewählt");
 
-
-        // 1. Schritt: Hinweis bei fehlenden Angaben (mit Möglichkeit, trotzdem fortzufahren)
         if (missing.Count > 0)
         {
             var warnRes = MessageBox.Show(
@@ -497,7 +511,6 @@ public partial class TransactionDetailWindow : Window
                 return;
         }
 
-        // 2. Schritt: Finale Bestätigung vor dem endgültigen Festschreiben
         var confirmRes = MessageBox.Show(
             "Bist du sicher, dass du den aktuellen Stand dieser Buchung jetzt endgültig festschreiben möchtest?\n\n" +
             "Nach dem Festschreiben sind Änderungen nur noch über den protokollierten Korrekturmodus nachvollziehbar.",
@@ -508,14 +521,27 @@ public partial class TransactionDetailWindow : Window
         if (confirmRes != MessageBoxResult.Yes)
             return;
 
-        BtnSave_Click(sender, e);
-        AppSession.Repo.LockTransactionGoBD(_tx.Id, AppSession.CurrentActor);
-        _tx.Status = BookingStatus.Locked;
-        await AppSession.Sync!.PushAfterSaveAsync();
-        HasChanges = true;
-        UpdateLockState();
-        RefreshAttachmentsAndHistory();
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            IsEnabled = false;
+
+            if (!await SaveChangesCoreAsync()) return;
+            AppSession.Repo.LockTransactionGoBD(_tx.Id, AppSession.CurrentActor);
+            _tx.Status = BookingStatus.Locked;
+            await AppSession.Sync!.PushAfterSaveAsync();
+            HasChanges = true;
+            UpdateLockState();
+            RefreshAttachmentsAndHistory();
+        }
+        finally
+        {
+            IsEnabled = true;
+            Mouse.OverrideCursor = previousCursor;
+        }
     }
+
 
 
     private static string PromptReason(string label)

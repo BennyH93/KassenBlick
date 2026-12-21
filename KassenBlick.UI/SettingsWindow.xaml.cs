@@ -675,7 +675,7 @@ public partial class SettingsWindow : Window
         AppSession.SaveConfig(AppSession.Config);
         bool ok = await AppSession.ExportInteractiveHtmlReportAsync(forceEvenIfUnchanged: true);
         MessageBox.Show(ok
-            ? "Die interaktive HTML-Finanzübersicht (inkl. Beleg-Links) wurde erfolgreich neu erzeugt und hochgeladen!"
+            ? "Die interaktive HTML-Finanzübersicht wurde erfolgreich neu erzeugt und hochgeladen!"
             : "Bitte zuerst einen gültigen Zielordner für die HTML-Übersicht eintragen.",
             "HTML-Übersicht", MessageBoxButton.OK, MessageBoxImage.Information);
     }

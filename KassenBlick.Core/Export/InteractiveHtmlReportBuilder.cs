@@ -99,6 +99,7 @@ public static class InteractiveHtmlReportBuilder
                 purpose = tx.Purpose,
                 notes = tx.InternalNotes,
                 dept = tx.Department,
+                sphere = tx.Sphere,
                 cat = tx.CategoryName,
                 invNo = tx.InvoiceNumber,
                 amount = tx.Amount,
@@ -292,6 +293,71 @@ public static class InteractiveHtmlReportBuilder
     </div>
     <div class="tbl-wrap"><table><thead><tr><th class="c-nr" onclick="sortBy('nr')" style="cursor:pointer;">Nr.<span id="si-nr"></span></th><th class="c-date" onclick="sortBy('date')" style="cursor:pointer;">Datum<span id="si-date">▼</span></th><th class="c-acc" onclick="sortBy('account')" style="cursor:pointer;">Konto<span id="si-account"></span></th><th class="c-partner" onclick="sortBy('partner')" style="cursor:pointer;">Empfänger / Partner<span id="si-partner"></span></th><th class="c-purpose" onclick="sortBy('purpose')" style="cursor:pointer;">Verwendungszweck<span id="si-purpose"></span></th><th class="c-cat" onclick="sortBy('cat')" style="cursor:pointer;">Kategorie<span id="si-cat"></span></th><th class="num c-out" onclick="sortBy('out')" style="cursor:pointer;">Ausgaben<span id="si-out"></span></th><th class="num c-in" onclick="sortBy('in')" style="cursor:pointer;">Einnahmen<span id="si-in"></span></th><th class="num c-saldo" onclick="sortBy('saldo')" style="cursor:pointer;">Saldo<span id="si-saldo"></span></th><th class="c-beleg">Belege</th></tr></thead><tbody id="tbJournal"></tbody></table></div>
   </div>
+    <div class="card no-print" id="cardAnalytics" style="margin-top:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 style="border:none;margin:0;padding:0;">🔬 Interaktive Detail-Auswertung (__YEAR__)</h2>
+      <div class="col-toggles" style="margin:0;">
+        <button type="button" class="active" data-preset="dept_cat" onclick="setAnalyticsPreset(this,'dept_cat')">Bereich + Kategorie</button>
+        <button type="button" data-preset="sphere" onclick="setAnalyticsPreset(this,'sphere')">Steuersphären</button>
+        <button type="button" data-preset="dept" onclick="setAnalyticsPreset(this,'dept')">Bereiche</button>
+        <button type="button" data-preset="month" onclick="setAnalyticsPreset(this,'month')">Monatsverlauf</button>
+        <button type="button" data-preset="partner" onclick="setAnalyticsPreset(this,'partner')">Top-Partner</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid #e2e8f0;">
+      <span style="font-size:12px;font-weight:700;color:#475569;">Gruppieren:</span>
+      <select id="selGroupBy" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;">
+        <option value="dept_cat">Bereich → Kategorie</option>
+        <option value="sphere_cat">Steuersphäre → Kategorie</option>
+        <option value="sphere">Steuersphäre</option>
+        <option value="dept">Bereich (Abteilung)</option>
+        <option value="cat">Kategorie</option>
+        <option value="month">Monat (Jan–Dez)</option>
+        <option value="partner">Empfänger / Partner</option>
+        <option value="account">Konto</option>
+      </select>
+      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Sphäre:</span>
+      <select id="selFilterSphere" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Sphären</option></select>
+      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Bereich:</span>
+      <select id="selFilterDept" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Bereiche</option></select>
+      <label style="font-size:12px;font-weight:600;margin-left:auto;cursor:pointer;"><input type="checkbox" id="chkAnaTransfers" onchange="renderAnalytics()"> Umbuchungen einbeziehen</label>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th id="thAnaGroup">Gruppe</th><th class="num">Buchungen</th><th class="num">Ausgaben</th><th class="num">Einnahmen</th><th class="num">Saldo</th><th class="num">Anteil Ausg.</th></tr></thead><tbody id="tbAnalytics"></tbody></table></div>
+    <div style="font-size:11.5px;color:#64748b;margin-top:6px;">💡 Tipp: Klicke auf eine Zeile, um oben im Buchungsjournal direkt nach diesem Begriff zu filtern.</div>
+  </div>
+  <div class="card no-print" id="cardAnalytics" style="margin-top:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <h2 style="border:none;margin:0;padding:0;">🔬 Interaktive Detail-Auswertung (__YEAR__)</h2>
+      <div class="col-toggles" style="margin:0;">
+        <button type="button" class="active" data-preset="dept_cat" onclick="setAnalyticsPreset(this,'dept_cat')">Bereich + Kategorie</button>
+        <button type="button" data-preset="sphere" onclick="setAnalyticsPreset(this,'sphere')">Steuersphären</button>
+        <button type="button" data-preset="dept" onclick="setAnalyticsPreset(this,'dept')">Bereiche</button>
+        <button type="button" data-preset="month" onclick="setAnalyticsPreset(this,'month')">Monatsverlauf</button>
+        <button type="button" data-preset="partner" onclick="setAnalyticsPreset(this,'partner')">Top-Partner</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid #e2e8f0;">
+      <span style="font-size:12px;font-weight:700;color:#475569;">Gruppieren:</span>
+      <select id="selGroupBy" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;">
+        <option value="dept_cat">Bereich → Kategorie</option>
+        <option value="sphere_cat">Steuersphäre → Kategorie</option>
+        <option value="sphere">Steuersphäre</option>
+        <option value="dept">Bereich (Abteilung)</option>
+        <option value="cat">Kategorie</option>
+        <option value="month">Monat (Jan–Dez)</option>
+        <option value="partner">Empfänger / Partner</option>
+        <option value="account">Konto</option>
+      </select>
+      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Sphäre:</span>
+      <select id="selFilterSphere" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Sphären</option></select>
+      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Bereich:</span>
+      <select id="selFilterDept" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Bereiche</option></select>
+      <label style="font-size:12px;font-weight:600;margin-left:auto;cursor:pointer;"><input type="checkbox" id="chkAnaTransfers" onchange="renderAnalytics()"> Umbuchungen einbeziehen</label>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th id="thAnaGroup">Gruppe</th><th class="num">Buchungen</th><th class="num">Ausgaben</th><th class="num">Einnahmen</th><th class="num">Saldo</th><th class="num">Anteil Ausg.</th></tr></thead><tbody id="tbAnalytics"></tbody></table></div>
+    <div style="font-size:11.5px;color:#64748b;margin-top:6px;">💡 Tipp: Klicke auf eine Zeile, um oben im Buchungsjournal direkt nach diesem Begriff zu filtern.</div>
+  </div>
+
 </div>
 <script>
 const DATA = __JSON__;
@@ -375,8 +441,70 @@ function renderJournal() {
   applyColVisibility();
 }
 
+function initAnalyticsFilters() {
+  const spheres = [...new Set(DATA.journal.map(r => r.sphere).filter(Boolean))].sort();
+  const depts = [...new Set(DATA.journal.map(r => r.dept).filter(Boolean))].sort();
+  document.getElementById('selFilterSphere').innerHTML = `<option value="">Alle Sphären</option>` + spheres.map(s => `<option value="${s}">${s}</option>`).join('');
+  document.getElementById('selFilterDept').innerHTML = `<option value="">Alle Bereiche</option>` + depts.map(d => `<option value="${d}">${d}</option>`).join('');
+}
+function setAnalyticsPreset(btn, mode) {
+  document.querySelectorAll('#cardAnalytics [data-preset]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('selGroupBy').value = mode;
+  renderAnalytics();
+}
+function filterJournalByTerm(term) {
+  if (!term || term.startsWith('(') || term.startsWith('20')) return;
+  const inp = document.getElementById('txtFilter');
+  inp.value = term;
+  renderJournal();
+  document.getElementById('cardJournal').scrollIntoView({ behavior: 'smooth' });
+}
+function renderAnalytics() {
+  const mode = document.getElementById('selGroupBy').value;
+  const fSphere = document.getElementById('selFilterSphere').value;
+  const fDept = document.getElementById('selFilterDept').value;
+  const incTrf = document.getElementById('chkAnaTransfers').checked;
+  const months = ['01 Jan','02 Feb','03 Mär','04 Apr','05 Mai','06 Jun','07 Jul','08 Aug','09 Sep','10 Okt','11 Nov','12 Dez'];
+
+  const filtered = DATA.journal.filter(r => {
+    const isTrf = (r.sphere || '').toLowerCase().includes('geldtransfer') || (r.sphere || '').toLowerCase().includes('umbuchung');
+    if (!incTrf && isTrf) return false;
+    if (fSphere && r.sphere !== fSphere) return false;
+    if (fDept && r.dept !== fDept) return false;
+    return true;
+  });
+
+  const map = new Map();
+  filtered.forEach(r => {
+    const d = r.dept || '(Ohne Bereich)', c = r.cat || '(Nicht kategorisiert)', s = r.sphere || '(Ohne Sphäre)';
+    const mIdx = parseInt((r.date || '01.01').split('.')[1], 10) - 1;
+    const key = mode === 'dept_cat' ? `${d} → ${c}`
+              : mode === 'sphere_cat' ? `${s} → ${c}`
+              : mode === 'sphere' ? s
+              : mode === 'dept' ? d
+              : mode === 'cat' ? c
+              : mode === 'month' ? (months[mIdx] || 'Unbekannt')
+              : mode === 'partner' ? (r.partner || '(Ohne Partner)')
+              : (r.account || '(Ohne Konto)');
+    const searchKey = mode === 'dept_cat' ? (r.cat || r.dept) : mode === 'sphere_cat' ? (r.cat || r.sphere) : key;
+    if (!map.has(key)) map.set(key, { key, searchKey, count: 0, out: 0, inc: 0 });
+    const g = map.get(key);
+    g.count++;
+    if (r.amount < 0) g.out += Math.abs(r.amount); else g.inc += r.amount;
+  });
+
+  const list = [...map.values()].sort((a, b) => mode === 'month' ? a.key.localeCompare(b.key) : (b.out + b.inc) - (a.out + a.inc));
+  const totOut = list.reduce((s, x) => s + x.out, 0), totInc = list.reduce((s, x) => s + x.inc, 0), totCnt = list.reduce((s, x) => s + x.count, 0);
+  document.getElementById('tbAnalytics').innerHTML = list.map(g => {
+    const sal = g.inc - g.out, pct = totOut > 0 ? ((g.out / totOut) * 100).toFixed(1) + ' %' : '—';
+    return `<tr style="cursor:pointer;" onclick="filterJournalByTerm('${g.searchKey.replace(/'/g, "\\'")}')"><td><strong>${g.key}</strong></td><td class="num">${g.count}</td><td class="num neg">${fmt(g.out)}</td><td class="num pos">${fmt(g.inc)}</td><td class="num ${sal>=0?'pos':'neg'}">${fmt(sal)}</td><td class="num" style="color:#64748b;">${pct}</td></tr>`;
+  }).join('') + `<tr class="sumrow"><td>Gesamt (Auswahl)</td><td class="num">${totCnt}</td><td class="num neg">${fmt(totOut)}</td><td class="num pos">${fmt(totInc)}</td><td class="num ${(totInc-totOut)>=0?'pos':'neg'}">${fmt(totInc-totOut)}</td><td class="num">100 %</td></tr>`;
+}
 
 initAccountDropdown();
+initAnalyticsFilters();
+renderAnalytics();
 render();
 </script>
 </body>
