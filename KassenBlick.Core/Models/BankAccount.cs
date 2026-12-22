@@ -15,6 +15,9 @@ public class BankAccount
     public string DisplayName { get; set; } = "Hauptkonto"; // z. B. "Volksbank Girokonto" oder "Handkasse Bereitschaft"
     public AccountType Type { get; set; } = AccountType.Girokonto;
     public int SortOrder { get; set; }
+    /// <summary>Kehrt die Reihenfolge von Buchungen innerhalb desselben Buchungstages um (je nach Bank/Auszug).</summary>
+    public bool ReverseSameDayOrder { get; set; }
+
     public string OfficialBankLabel { get; set; } = "";
 
     // Bankverbindung (bei Barkasse leer)

@@ -74,7 +74,21 @@ public partial class SettingsWindow : Window
         foreach (var tb in new[] { TxtVereinName, TxtOwnOrgAliases, TxtUserName, TxtDbFolder, TxtInboxFolder, TxtExpenseTemplate, TxtIncomeTemplate, TxtHtmlReportFolder, TxtFileNameTemplate, TxtDocumentTypes })
             tb.TextChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
 
-        ChkShowFinTsDebugLog.Checked += (_, _) => { if (!_isInitializing) _isDirty = true; };
+        // Admin-/Debug-Modus nur nach Passwortabfrage ("admin") aktivieren
+        ChkShowFinTsDebugLog.Checked += (_, _) =>
+        {
+            if (_isInitializing) return;
+
+            if (!AdminPasswordDialog.Prompt(this))
+            {
+                _isInitializing = true;
+                ChkShowFinTsDebugLog.IsChecked = false;
+                _isInitializing = false;
+                return;
+            }
+
+            _isDirty = true;
+        };
         ChkShowFinTsDebugLog.Unchecked += (_, _) => { if (!_isInitializing) _isDirty = true; };
         _categories.CollectionChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
         _departments.CollectionChanged += (_, _) => { if (!_isInitializing) _isDirty = true; };
@@ -82,6 +96,7 @@ public partial class SettingsWindow : Window
         GridCategories.CellEditEnding += (_, _) => { if (!_isInitializing) _isDirty = true; };
         GridDepartments.CellEditEnding += (_, _) => { if (!_isInitializing) _isDirty = true; };
     }
+
 
     private void LoadValues()
     {

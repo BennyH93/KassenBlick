@@ -279,10 +279,19 @@ public partial class MainWindow : Window
         if (autoMatched > 0 && AppSession.Sync != null)
             _ = AppSession.Sync.PushAfterSaveAsync();
 
-        // Alle Buchungen des Kontos chronologisch absteigend laden, um den laufenden Saldo exakt vom CurrentBalance rückwärts zu berechnen
-        var allAccountTx = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null)
-            .OrderByDescending(t => t.BookingDate)
-            .ThenByDescending(t => t.CreatedAt)
+        bool reverseDay = _selectedAccount.ReverseSameDayOrder;
+
+        // Datum immer absteigend (neueste Tage oben); nur innerhalb desselben Tages umschaltbar
+        var rawAccountTx = AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null);
+        var allAccountTx = (reverseDay
+                ? rawAccountTx
+                    .OrderByDescending(t => t.BookingDate.Date)
+                    .ThenBy(t => t.CreatedAt)
+                    .ThenBy(t => t.Id, StringComparer.Ordinal)
+                : rawAccountTx
+                    .OrderByDescending(t => t.BookingDate.Date)
+                    .ThenByDescending(t => t.CreatedAt)
+                    .ThenByDescending(t => t.Id, StringComparer.Ordinal))
             .ToList();
 
         decimal running = _selectedAccount.CurrentBalance;
@@ -290,6 +299,24 @@ public partial class MainWindow : Window
         {
             tx.RunningBalance = running;
             running -= tx.Amount;
+        }
+
+        // Fortlaufende Nummer je Kalenderjahr chronologisch (älteste -> neueste) mit derselben Tagesregel
+        foreach (var yearGroup in allAccountTx.GroupBy(t => t.BookingDate.Year))
+        {
+            var orderedAsc = (reverseDay
+                    ? yearGroup
+                        .OrderBy(t => t.BookingDate.Date)
+                        .ThenByDescending(t => t.CreatedAt)
+                        .ThenByDescending(t => t.Id, StringComparer.Ordinal)
+                    : yearGroup
+                        .OrderBy(t => t.BookingDate.Date)
+                        .ThenBy(t => t.CreatedAt)
+                        .ThenBy(t => t.Id, StringComparer.Ordinal))
+                .ToList();
+
+            for (int i = 0; i < orderedAsc.Count; i++)
+                orderedAsc[i].ReportNumber = i + 1;
         }
 
         // Danach Such- und Jahresfilter anwenden (RunningBalance bleibt dabei exakt erhalten!)
@@ -471,8 +498,8 @@ public partial class MainWindow : Window
         try
         {
             await File.WriteAllBytesAsync(tmp, data);
-            var editDlg = new ReceiptCaptureWindow(tmp, fixedTransaction: null, inboxRelativePath: null, editingAttachment: att) { Owner = this };
-            if (editDlg.ShowDialog() == true && editDlg.WasArchived)
+            var dlg = new ReceiptCaptureWindow(tmp, fixedTransaction: null, inboxRelativePath: null, editingAttachment: att) { Owner = this };
+            if (dlg.ShowDialog() == true && dlg.WasArchived)
             {
                 await RefreshReceiptCountersAsync();
                 ReloadTransactions();
@@ -483,6 +510,7 @@ public partial class MainWindow : Window
             if (File.Exists(tmp)) File.Delete(tmp);
         }
     }
+
 
     private async void BtnSideAssignOpenReceipt_Click(object sender, RoutedEventArgs e)
     {
@@ -533,23 +561,6 @@ public partial class MainWindow : Window
                 return;
         }
 
-        try
-        {
-            await AppSession.RefreshStorageTokenIfNeededAsync();
-            string? warning = await AppSession.ReceiptStorage!.AssignAndRelocateIfNeededAsync(att, targetTx, AppSession.CurrentActor);
-            if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
-
-            ReloadTransactions();
-            await RefreshReceiptCountersAsync();
-            TxtStatusBar.Text = $"✔ Beleg '{att.StoredFileName}' zugeordnet.";
-
-            if (!string.IsNullOrWhiteSpace(warning))
-                MessageBox.Show(warning, "Hinweis zum Beleg-Archiv", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Zuordnung fehlgeschlagen", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
         var previousCursor = Mouse.OverrideCursor;
         try
         {
@@ -575,7 +586,6 @@ public partial class MainWindow : Window
         {
             Mouse.OverrideCursor = previousCursor;
         }
-
     }
 
 
@@ -937,17 +947,25 @@ public partial class MainWindow : Window
                     }
 
                     string tempAtt = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}_{att.FileName}");
+                    string? convertedPdf = null;
                     try
                     {
                         await File.WriteAllBytesAsync(tempAtt, att.Content);
-                        var attDlg = new ReceiptCaptureWindow(tempAtt, fixedTransaction, inboxRelativePath: null) { Owner = this };
+                        string fileForCapture = tempAtt;
+                        if (ext is ".jpg" or ".jpeg" or ".png" or ".bmp")
+                        {
+                            convertedPdf = ImageToCompactPdfConverter.ConvertImageToCompactPdf(tempAtt);
+                            fileForCapture = convertedPdf;
+                        }
+
+                        var attDlg = new ReceiptCaptureWindow(fileForCapture, fixedTransaction, inboxRelativePath: null) { Owner = this };
                         attDlg.EnableDiscardMode();
                         attDlg.ShowDialog();
 
                         if (attDlg.WasArchived)
                         {
                             string finalName = string.IsNullOrWhiteSpace(attDlg.ArchivedStoredFileName)
-                                ? att.FileName
+                                ? Path.GetFileName(fileForCapture)
                                 : attDlg.ArchivedStoredFileName;
                             archivedNamesForMailPdf.Add(finalName);
                         }
@@ -964,7 +982,9 @@ public partial class MainWindow : Window
                     finally
                     {
                         if (File.Exists(tempAtt)) File.Delete(tempAtt);
+                        if (!string.IsNullOrEmpty(convertedPdf) && File.Exists(convertedPdf)) File.Delete(convertedPdf);
                     }
+
                 }
             }
 
@@ -1022,11 +1042,20 @@ public partial class MainWindow : Window
             return true;
         }
 
-        var dlg = new ReceiptCaptureWindow(filePath, fixedTransaction, inboxRelativePath) { Owner = this };
-        dlg.ShowDialog();
-        if (dlg.WasArchived)
-            TxtStatusBar.Text = $"✔ Beleg '{Path.GetFileName(filePath)}' geprüft & archiviert.";
-        return dlg.WasArchived || dlg.WasSkipped;
+        var (looseFileForCapture, tempConvertedPdf) = ImageToCompactPdfConverter.PrepareForCapture(filePath);
+        try
+        {
+            var dlg = new ReceiptCaptureWindow(looseFileForCapture, fixedTransaction, inboxRelativePath) { Owner = this };
+            dlg.ShowDialog();
+            if (dlg.WasArchived)
+                TxtStatusBar.Text = $"✔ Beleg '{Path.GetFileName(filePath)}' geprüft & archiviert.";
+            return dlg.WasArchived || dlg.WasSkipped;
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(tempConvertedPdf) && File.Exists(tempConvertedPdf))
+                File.Delete(tempConvertedPdf);
+        }
     }
 
     private async void BtnOpenUnassignedReceipts_Click(object sender, RoutedEventArgs e)

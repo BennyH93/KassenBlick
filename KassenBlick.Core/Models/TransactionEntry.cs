@@ -70,10 +70,23 @@ public class TransactionEntry
     !string.IsNullOrWhiteSpace(Department) &&
     !string.IsNullOrWhiteSpace(CategoryId);
 
+    /// <summary>Optional im Admin-/Debug-Modus manuell überschriebene Jahres-Laufnummer.</summary>
+    public int? ManualReportNumber { get; set; }
+
+    public int EffectiveReportNumber => ManualReportNumber is > 0 ? ManualReportNumber.Value : ReportNumber;
+
+    public string EffectiveReportNumberDisplay => EffectiveReportNumber > 0 ? $"#{EffectiveReportNumber:000}" : "";
+
     /// <summary>Sortierreihenfolge für die kombinierte Status-Spalte: 0 = Beleg fehlt, 1 = Beleg da (Entwurf), 2 = Abgelegt &amp; festgeschrieben.</summary>
     public int StatusSortOrder =>
         IsFiled ? 2 :
         (HasActiveAttachment || IsEigenbeleg) ? 1 : 0;
+
+    /// <summary>Fortlaufende Jahres-Laufnummer pro Konto (identisch zum HTML-Kassenbericht).</summary>
+    public int ReportNumber { get; set; }
+
+    public string ReportNumberDisplay => ReportNumber > 0 ? $"#{ReportNumber:000}" : "";
+
 
     /// <summary>Haupttext in der Tabelle: Interne Bemerkung (falls vorhanden), sonst Bank-Verwendungszweck.</summary>
     public string PrimaryPurposeDisplay =>

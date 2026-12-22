@@ -194,7 +194,51 @@
                         </Style>
                     </DataGrid.Resources>
 
+                    <!-- Ruhige Zeilen-Markierung, damit roter und grüner Betragstext sauber lesbar bleibt -->
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="Foreground" Value="#0F172A"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#E2E8F0"/>
+                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsSelected" Value="True"/>
+                                        <Condition Property="Selector.IsSelectionActive" Value="False"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                </MultiTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.CellStyle>
+
                     <DataGrid.Columns>
+                        <!-- Spalte: Fortlaufende Jahresnummer wie im HTML-Bericht -->
+                        <DataGridTextColumn Header="Nr." Binding="{Binding ReportNumberDisplay}"
+                                    SortMemberPath="ReportNumber" Width="56" IsReadOnly="True">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="Foreground" Value="#64748B"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
                         <DataGridTextColumn Header="Datum" Binding="{Binding BookingDate, StringFormat=dd.MM.yyyy}" Width="88" MinWidth="85" ElementStyle="{StaticResource WrapTextStyle}"/>
                         <DataGridTextColumn Header="Empfänger / Auftraggeber" Binding="{Binding PartnerName}" Width="190" MinWidth="140" ElementStyle="{StaticResource WrapTextStyle}"/>
                         <!-- Spalte: Status (Beleg-Symbol | Abgelegt-Haken) -->

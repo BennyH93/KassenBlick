@@ -43,6 +43,11 @@ if not errorlevel 1 (
     exit /b 1
 )
 
+set "notes="
+set /p "notes=Aenderungsnotizen fuer %tag% (leer = Standard): "
+if "%notes%"=="" set "notes=Release %tag%"
+
+
 echo [1/5] Speichere alle aktuellen Aenderungen...
 git add .
 git commit -m "Release %tag%"
@@ -56,7 +61,7 @@ if errorlevel 1 (
 )
 
 echo [3/5] Erstelle Release-Markierung %tag%...
-git tag %tag%
+git tag -a %tag% -m "%notes%"
 if errorlevel 1 (
     echo FEHLER: Tag %tag% existiert bereits!
     pause

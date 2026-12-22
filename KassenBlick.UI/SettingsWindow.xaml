@@ -294,6 +294,13 @@
                                                       VerticalAlignment="Center" Margin="0,0,10,0" FontSize="11.5"/>
                                             <Button Grid.Column="5" Content="Entfernen" Padding="6,2" Foreground="#DC2626"
                                                     Background="Transparent" BorderThickness="0" FontSize="11.5" Click="BtnDeleteAccount_Click"/>
+                                            <!-- Umschalter pro Konto, falls die Bank Tagesumsätze umgekehrt zum Kontoauszug liefert -->
+                                            <CheckBox Content="Import-Reihenfolge innerhalb eines Tages umkehren"
+                                                      IsChecked="{Binding ReverseSameDayOrder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Margin="0,6,0,0"
+                                                      GotFocus="AccountCardField_GotFocus"          
+                                                      ToolTip="Dreht die Reihenfolge mehrerer Buchungen desselben Buchungstages um (sofort für bestehende und künftige Abrufe)"/>
+
                                         </Grid>
 
                                         <!-- Zeile 2: IBAN (nur bei manuellen Konten editierbar, bei Online-Konten schreibgeschützt) -->

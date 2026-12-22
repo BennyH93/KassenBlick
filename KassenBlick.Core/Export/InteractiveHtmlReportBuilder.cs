@@ -19,6 +19,12 @@ public static class InteractiveHtmlReportBuilder
         List<TransactionEntry> allTransactionsBeforeYearEnd,
         Dictionary<string, List<string>> txBelegLinks)
     {
+        // Inaktive Konten (z. B. versehentlich angelegtes Spendenkonto) komplett aus der Statistik ausschließen
+        accounts = accounts.Where(a => a.IsActive).ToList();
+        var activeAccountIds = accounts.Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        yearTransactions = yearTransactions.Where(t => activeAccountIds.Contains(t.BankAccountId)).ToList();
+        allTransactionsBeforeYearEnd = allTransactionsBeforeYearEnd.Where(t => activeAccountIds.Contains(t.BankAccountId)).ToList();
+
         var de = CultureInfo.GetCultureInfo("de-DE");
         var accountRows = new List<object>();
         decimal sumStart = 0m, sumEnd = 0m;
@@ -161,20 +167,7 @@ public static class InteractiveHtmlReportBuilder
   .chart-x-labels { display:flex; justify-content:space-around; margin-left:64px; padding:0 8px; gap:4px; height:96px; }
   .x-lbl-slot { flex:1; position:relative; min-width:22px; }
   .x-lbl-text { position:absolute; top:8px; right:45%; transform:rotate(-42deg); transform-origin:top right; white-space:nowrap; font-size:11px; font-weight:600; color:#334155; }
-  .uncat td { background:#fffbeb !important; color:#92400e; font-weight:600; }
-  .chart-stage { position:relative; height:245px; margin:14px 4px 0 64px; border-bottom:2px solid #94a3b8; border-left:1px solid #cbd5e1; }
-  .grid-line { position:absolute; left:0; right:0; border-top:1px dashed #e2e8f0; pointer-events:none; }
-  .grid-lbl { position:absolute; left:-62px; top:-8px; width:56px; text-align:right; font-size:10.5px; color:#64748b; font-variant-numeric:tabular-nums; }
-  .chart-cols { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:space-around; padding:0 8px; gap:4px; }
-  .bar-col { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; min-width:22px; }
-  .bars { display:flex; align-items:flex-end; justify-content:center; gap:3px; height:100%; width:100%; }
-  .bar { width:13px; max-width:44%; border-radius:3px 3px 0 0; }
-  .bar.out { background:#dc2626 !important; }
-  .bar.in { background:#10b981 !important; }
-  .chart-x-labels { display:flex; justify-content:space-around; margin-left:64px; padding:0 8px; gap:4px; height:96px; }
-  .x-lbl-slot { flex:1; position:relative; min-width:22px; }
-  .x-lbl-text { position:absolute; top:8px; right:45%; transform:rotate(-42deg); transform-origin:top right; white-space:nowrap; font-size:11px; font-weight:600; color:#334155; }
-
+  
   .search { width:100%; max-width:340px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; }
   .beleg-badge { display:inline-block; background:#e0f2fe; color:#0369a1; padding:3px 7px; border-radius:5px; text-decoration:none; font-size:11.5px; font-weight:600; margin:1px 0; border:1px solid #bae6fd; }
   .beleg-id { background:#0369a1; color:#fff; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; margin-right:4px; }
@@ -213,20 +206,7 @@ public static class InteractiveHtmlReportBuilder
           overflow: visible !important;
       }
   }
-  /* Tabellenkopf bleibt beim Runterscrollen oben am Browserfenster kleben */
-  thead th {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      background: #f1f5f9;
-      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
-  }
-  @media screen and (min-width: 901px) {
-      #cardJournal, #cardJournal .tbl-wrap {
-          overflow: visible !important;
-      }
-  }
-
+  
 
   /* Druck-Layout: Seite 1 Übersicht 50:50 im Querformat, ab Buchungstabelle Hochkant */
   @page { size: A4 landscape; margin: 8mm; }
@@ -325,39 +305,7 @@ public static class InteractiveHtmlReportBuilder
     <div class="tbl-wrap"><table><thead><tr><th id="thAnaGroup">Gruppe</th><th class="num">Buchungen</th><th class="num">Ausgaben</th><th class="num">Einnahmen</th><th class="num">Saldo</th><th class="num">Anteil Ausg.</th></tr></thead><tbody id="tbAnalytics"></tbody></table></div>
     <div style="font-size:11.5px;color:#64748b;margin-top:6px;">💡 Tipp: Klicke auf eine Zeile, um oben im Buchungsjournal direkt nach diesem Begriff zu filtern.</div>
   </div>
-  <div class="card no-print" id="cardAnalytics" style="margin-top:14px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-      <h2 style="border:none;margin:0;padding:0;">🔬 Interaktive Detail-Auswertung (__YEAR__)</h2>
-      <div class="col-toggles" style="margin:0;">
-        <button type="button" class="active" data-preset="dept_cat" onclick="setAnalyticsPreset(this,'dept_cat')">Bereich + Kategorie</button>
-        <button type="button" data-preset="sphere" onclick="setAnalyticsPreset(this,'sphere')">Steuersphären</button>
-        <button type="button" data-preset="dept" onclick="setAnalyticsPreset(this,'dept')">Bereiche</button>
-        <button type="button" data-preset="month" onclick="setAnalyticsPreset(this,'month')">Monatsverlauf</button>
-        <button type="button" data-preset="partner" onclick="setAnalyticsPreset(this,'partner')">Top-Partner</button>
-      </div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid #e2e8f0;">
-      <span style="font-size:12px;font-weight:700;color:#475569;">Gruppieren:</span>
-      <select id="selGroupBy" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;">
-        <option value="dept_cat">Bereich → Kategorie</option>
-        <option value="sphere_cat">Steuersphäre → Kategorie</option>
-        <option value="sphere">Steuersphäre</option>
-        <option value="dept">Bereich (Abteilung)</option>
-        <option value="cat">Kategorie</option>
-        <option value="month">Monat (Jan–Dez)</option>
-        <option value="partner">Empfänger / Partner</option>
-        <option value="account">Konto</option>
-      </select>
-      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Sphäre:</span>
-      <select id="selFilterSphere" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Sphären</option></select>
-      <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Bereich:</span>
-      <select id="selFilterDept" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Bereiche</option></select>
-      <label style="font-size:12px;font-weight:600;margin-left:auto;cursor:pointer;"><input type="checkbox" id="chkAnaTransfers" onchange="renderAnalytics()"> Umbuchungen einbeziehen</label>
-    </div>
-    <div class="tbl-wrap"><table><thead><tr><th id="thAnaGroup">Gruppe</th><th class="num">Buchungen</th><th class="num">Ausgaben</th><th class="num">Einnahmen</th><th class="num">Saldo</th><th class="num">Anteil Ausg.</th></tr></thead><tbody id="tbAnalytics"></tbody></table></div>
-    <div style="font-size:11.5px;color:#64748b;margin-top:6px;">💡 Tipp: Klicke auf eine Zeile, um oben im Buchungsjournal direkt nach diesem Begriff zu filtern.</div>
-  </div>
-
+  
 </div>
 <script>
 const DATA = __JSON__;
@@ -419,10 +367,7 @@ function renderJournal() {
   });
 
   document.getElementById('tbJournal').innerHTML = rows.map(r => {
-    const links = (r.belege && r.belege.length) ? r.belege.map(b => {
-            if (b.path) {
-        return `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank" title="${b.fileName}"><span class="beleg-id" style="margin-right:0;">${b.belegId || b.fileName}</span></a>`;
-      }
+    const links = (r.belege && r.belege.length) ? r.belege.map(b => {      
       if (b.path) {
         return `<a class="beleg-badge" href="${encodeURI(b.path)}" target="_blank" title="${b.fileName}"><span class="beleg-id" style="margin-right:0;">${b.belegId || b.fileName}</span></a>`;
       }

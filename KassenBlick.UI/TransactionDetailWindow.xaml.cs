@@ -83,6 +83,10 @@ public partial class TransactionDetailWindow : Window
 
 
         TxtNotes.Text = _tx.InternalNotes;
+        TxtReportNumber.Text = _tx.EffectiveReportNumber > 0
+            ? _tx.EffectiveReportNumber.ToString(CultureInfo.InvariantCulture)
+            : "";
+
     }
 
     private void UpdateLockState()
@@ -116,6 +120,12 @@ public partial class TransactionDetailWindow : Window
             BadgeStatus.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCFCE7"));
             TxtStatusBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166534"));
         }
+        bool isAdminDebug = AppSession.Config.ShowFinTsDebugLog;
+        TxtReportNumber.IsReadOnly = !isAdminDebug;
+        TxtReportNumber.Background = isAdminDebug
+            ? Brushes.White
+            : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F9"));
+
     }
     private void BtnUnlockEdit_Click(object sender, RoutedEventArgs e) { _editModeUnlocked = true; UpdateLockState(); }
 
@@ -418,6 +428,20 @@ public partial class TransactionDetailWindow : Window
         var changes = new List<string>();
         string oldCat = _tx.CategoryName, oldApproved = _tx.ApprovedBy, oldNotes = _tx.InternalNotes, oldInv = _tx.InvoiceNumber;
         string oldCustNo = _tx.CustomerNumber;
+        if (AppSession.Config.ShowFinTsDebugLog)
+        {
+            string rawNr = TxtReportNumber.Text.Trim().TrimStart('#');
+            int? parsedNr = string.IsNullOrEmpty(rawNr)
+                ? null
+                : (int.TryParse(rawNr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int nrVal) && nrVal > 0 ? nrVal : _tx.ManualReportNumber);
+
+            if (parsedNr != _tx.ManualReportNumber)
+            {
+                changes.Add($"Buchungs-Nr.: '{_tx.ManualReportNumber?.ToString() ?? "auto"}' -> '{parsedNr?.ToString() ?? "auto"}'");
+                _tx.ManualReportNumber = parsedNr;
+            }
+        }
+
         _tx.CustomerNumber = TxtCustomerNumber.Text.Trim();
         if (oldCustNo != _tx.CustomerNumber) changes.Add($"Kunden-Nr.: '{oldCustNo}' -> '{_tx.CustomerNumber}'");
 

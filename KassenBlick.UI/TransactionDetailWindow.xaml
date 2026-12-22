@@ -32,6 +32,16 @@
                     <TextBox x:Name="TxtPartner" Style="{StaticResource SelectableText}" FontSize="18" FontWeight="Bold" Foreground="#0F172A"/>
                     <TextBox x:Name="TxtPartnerIban" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#64748B" Margin="0,2,0,4"/>
                     <TextBox x:Name="TxtDateInfo" Style="{StaticResource SelectableText}" FontSize="12" Foreground="#475569" Margin="0,0,0,6"/>
+                    
+                    <!-- Zeile: Buchungsnummer (nur im aktiven Debug-/Admin-Modus editierbar) -->
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Buchungs-Nr.:" FontWeight="SemiBold" Foreground="#475569"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtReportNumber" Width="84" Padding="5,2" FontFamily="Consolas"
+                                 IsReadOnly="True" VerticalContentAlignment="Center"
+                                 ToolTip="Nur bei aktiviertem Debug-/Admin-Modus in den Einstellungen editierbar"/>
+                    </StackPanel>
+
                     <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8">
                         <TextBox x:Name="TxtPurpose" Style="{StaticResource SelectableText}" FontSize="12.5" Foreground="#1E293B"/>
                     </Border>
