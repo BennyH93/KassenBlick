@@ -38,6 +38,7 @@ public partial class ReceiptCaptureWindow : Window
         ReceiptAttachment? editingAttachment = null)
     {
         InitializeComponent();
+        LoadPartnerSuggestions();
         WindowStateHelper.Attach(this, "ReceiptCaptureWindow");
         _localSourceFilePath = localSourceFilePath;
         _fixedTransaction = fixedTransaction;
@@ -94,6 +95,7 @@ public partial class ReceiptCaptureWindow : Window
             CmbDocType.Text = string.IsNullOrWhiteSpace(_editingAttachment.DocumentType) ? "Rechnung" : _editingAttachment.DocumentType;
             TxtAmount.Text = _editingAttachment.Amount.HasValue ? _editingAttachment.Amount.Value.ToString("0.00", CultureInfo.CurrentCulture) : "";
             TxtPurpose.Text = _editingAttachment.Purpose;
+            TxtIban.Text = DetectFirstForeignIban(_editingAttachment.ExtractedFullText);
             TxtNotes.Text = _editingAttachment.Notes;
             TxtCustomerNumber.Text = _editingAttachment.CustomerNumber;
             if (!string.IsNullOrWhiteSpace(_editingAttachment.Department))
@@ -180,6 +182,10 @@ public partial class ReceiptCaptureWindow : Window
             ? _fixedTransaction.Purpose
             : extracted.SuggestedPurpose;
         TxtNotes.Text = _fixedTransaction?.InternalNotes ?? "";
+        TxtIban.Text = !string.IsNullOrWhiteSpace(_fixedTransaction?.PartnerIban)
+            ? _fixedTransaction.PartnerIban
+            : DetectFirstForeignIban(extracted.FullText);
+
 
         if (extracted.DetectedCandidates?.Count > 0)
         {
@@ -579,4 +585,173 @@ public partial class ReceiptCaptureWindow : Window
         Close();
     }
 
+    private void LoadPartnerSuggestions()
+    {
+        if (AppSession.Repo == null) return;
+
+        // Alle bereits bekannten Partner aus Buchungen und offenen Belegen dedupliziert & sortiert laden
+        var fromTransactions = AppSession.Repo.SearchTransactions(null)
+            .Select(t => t.PartnerName?.Trim() ?? "");
+
+        var fromOpenAttachments = AppSession.Repo.GetUnassignedAttachments()
+            .Select(a => a.PartnerName?.Trim() ?? "");
+
+        var suggestions = fromTransactions
+            .Concat(fromOpenAttachments)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        TxtPartner.ItemsSource = suggestions;
+    }
+
+    private static string DetectFirstForeignIban(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+
+        var ownIbans = (AppSession.Repo?.GetAllBankAccountsIncludingInactive() ?? new())
+            .Select(a => KassenBlick.Core.Export.SepaPaymentBuilder.NormalizeIban(a.Iban))
+            .Where(i => i.Length >= 15)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var matches = System.Text.RegularExpressions.Regex.Matches(
+            text,
+            @"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        foreach (System.Text.RegularExpressions.Match m in matches)
+        {
+            string candidate = KassenBlick.Core.Export.SepaPaymentBuilder.NormalizeIban(m.Value);
+            if (KassenBlick.Core.Export.SepaPaymentBuilder.HasPlausibleIban(candidate) && !ownIbans.Contains(candidate))
+                return candidate;
+        }
+        return "";
+    }
+
+    private void TxtIban_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        bool valid = KassenBlick.Core.Export.SepaPaymentBuilder.HasPlausibleIban(TxtIban.Text);
+        BtnToggleTransferPanel.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
+        if (!valid)
+        {
+            PanelTransferPrep.Visibility = Visibility.Collapsed;
+        }
+        else if (PanelTransferPrep.Visibility == Visibility.Visible)
+        {
+            RefreshTransferPrepPanel();
+        }
+    }
+
+    private void BtnToggleTransferPanel_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = PanelTransferPrep.Visibility != Visibility.Visible;
+        PanelTransferPrep.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open) RefreshTransferPrepPanel();
+    }
+
+    private void RefreshTransferPrepPanel()
+    {
+        string recipient = TxtPartner.Text.Trim();
+        string iban = KassenBlick.Core.Export.SepaPaymentBuilder.NormalizeIban(TxtIban.Text);
+        decimal.TryParse(TxtAmount.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, out decimal amount);
+        amount = Math.Abs(amount);
+        string reference = string.Join(" ", new[] { TxtInvoiceNumber.Text.Trim(), TxtCustomerNumber.Text.Trim(), TxtPurpose.Text.Trim() }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        TxtPayRecipient.Text = recipient;
+        TxtPayIban.Text = iban;
+        TxtPayAmount.Text = amount > 0 ? amount.ToString("0.00", CultureInfo.CurrentCulture) : "";
+        TxtPayReference.Text = reference;
+
+        string payload = KassenBlick.Core.Export.SepaPaymentBuilder.BuildEpcPayload(recipient, iban, amount, reference);
+        ImgGiroCode.Source = RenderQrBitmap(payload, pixelsPerModule: 6);
+    }
+
+    private static BitmapImage RenderQrBitmap(string payload, int pixelsPerModule)
+    {
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(payload, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var pngQr = new QRCoder.PngByteQRCode(data);
+        byte[] bytes = pngQr.GetGraphic(pixelsPerModule);
+
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.StreamSource = new MemoryStream(bytes);
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private void QrPreview_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || ImgGiroCode.Source == null) return;
+
+        // Lightbox-Overlay zum bequemen Scannen auf großen Monitoren
+        var zoomWin = new Window
+        {
+            Title = "GiroCode – Überweisung scannen (Esc oder Klick zum Schließen)",
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 15, 23, 42)),
+            WindowState = WindowState.Maximized,
+            Owner = this
+        };
+        var card = new Border
+        {
+            Background = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(20),
+            CornerRadius = new CornerRadius(10),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new Image { Source = ImgGiroCode.Source, Width = 380, Height = 380 }
+        };
+        zoomWin.Content = card;
+        zoomWin.MouseLeftButtonDown += (_, _) => zoomWin.Close();
+        zoomWin.KeyDown += (_, ke) => { if (ke.Key == System.Windows.Input.Key.Escape) zoomWin.Close(); };
+        zoomWin.ShowDialog();
+    }
+
+    private void BtnCopyTransferField_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }) return;
+        string text = tag switch
+        {
+            "RECIPIENT" => TxtPayRecipient.Text,
+            "IBAN" => TxtPayIban.Text,
+            "AMOUNT" => TxtPayAmount.Text,
+            "REF" => TxtPayReference.Text,
+            _ => ""
+        };
+        if (!string.IsNullOrEmpty(text)) Clipboard.SetText(text);
+    }
+
+    private void BtnExportSepaXml_Click(object sender, RoutedEventArgs e)
+    {
+        var debtor = AppSession.Repo?.GetAllBankAccounts().FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.Iban));
+        if (debtor == null)
+        {
+            MessageBox.Show("Bitte zuerst ein aktives Vereinskonto mit IBAN in den Einstellungen hinterlegen.", "Auftraggeber-IBAN fehlt");
+            return;
+        }
+
+        decimal.TryParse(TxtPayAmount.Text, NumberStyles.Any, CultureInfo.CurrentCulture, out decimal amount);
+        if (amount <= 0)
+        {
+            MessageBox.Show("Bitte zuerst einen gültigen Betrag größer 0 eingeben.", "Betrag fehlt");
+            return;
+        }
+
+        var saveDlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "SEPA-XML (*.xml)|*.xml",
+            FileName = $"SEPA_{DateTime.Today:yyyy-MM-dd}_{TxtPayRecipient.Text}.xml"
+        };
+        if (saveDlg.ShowDialog() != true) return;
+
+        string xml = KassenBlick.Core.Export.SepaPaymentBuilder.BuildSinglePain001Xml(
+            AppSession.Config.VereinName, debtor.Iban, TxtPayRecipient.Text, TxtPayIban.Text, amount, TxtPayReference.Text);
+        File.WriteAllText(saveDlg.FileName, xml, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
 }

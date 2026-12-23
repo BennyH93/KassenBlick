@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- hier Version hochzÃƒÆ’Ã‚Â¤hlen -->
     <!-- dann im Terminal ".\Neues_Release.ps1" ausfÃƒÆ’Ã‚Â¼hren	-->
-    <Version>1.0.10049</Version>
+    <Version>1.0.10050</Version>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -16,6 +16,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\KassenBlick.Core\KassenBlick.Core.csproj" />
 		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+		<PackageReference Include="QRCoder" Version="1.6.0" />
 		<!-- Logo-Bilder als WPF-Ressource einbetten -->
 		<Resource Include="Assets\KassenBlickLogo.png" />
 		<Resource Include="Assets\KassenBlickLogoExtra.png" />
