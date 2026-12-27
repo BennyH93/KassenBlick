@@ -15,6 +15,9 @@ namespace KassenBlick.UI;
 
 public partial class MainWindow : Window
 {
+    private readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.HashSet<string>> _columnFilters = new(StringComparer.Ordinal);
+    private System.Collections.Generic.List<TransactionEntry> _currentYearTransactions = new();
+
     private BankAccount? _selectedAccount;
     private TransactionEntry? _selectedTransaction;
     private bool _isDetailsOpen = true;
@@ -339,9 +342,118 @@ public partial class MainWindow : Window
             list = list.Where(t => t.BookingDate.Date >= fromDate && t.BookingDate.Date <= toDate).ToList();
         }
 
-        GridTransactions.ItemsSource = list;
+        //GridTransactions.ItemsSource = list;
         string rangeInfo = ChkTransitionPeriod.IsChecked == true ? " (inkl. Dez/Jan-Übergangszeit)" : "";
-        TxtStatusBar.Text = $"{list.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo} geladen.";
+        //TxtStatusBar.Text = $"{list.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo} geladen.";
+        _currentYearTransactions = list;
+        ApplyGridColumnFilters();
+
+
+    }
+    private static string GetColumnFilterValue(TransactionEntry tx, string header) => header switch
+    {
+        "Nr." => tx.ReportNumberDisplay,
+        "Datum" => tx.BookingDate.ToString("dd.MM.yyyy"),
+        "Empfänger / Auftraggeber" => tx.PartnerName ?? "",
+        "Zweck / Interne Verwendung" => tx.PrimaryPurposeDisplay ?? "",
+        "Bereich" => tx.Department ?? "",
+        "Kategorie" => tx.CategoryName ?? "",
+        "Ausgaben" => tx.ExpenseDisplay ?? "",
+        "Einnahmen" => tx.IncomeDisplay ?? "",
+        "Saldo" => $"{tx.RunningBalance:N2} €",
+        "Status" => tx.StatusTooltip ?? "",
+        _ => ""
+    };
+
+    private void ApplyGridColumnFilters()
+    {
+        var filtered = _currentYearTransactions.Where(tx =>
+            _columnFilters.All(kv => kv.Value.Contains(GetColumnFilterValue(tx, kv.Key)))).ToList();
+
+        GridTransactions.ItemsSource = filtered;
+        string rangeInfo = ChkTransitionPeriod.IsChecked == true ? " (inkl. Dez/Jan-Übergangszeit)" : "";
+        string filterInfo = _columnFilters.Count > 0 ? $" • {_columnFilters.Count} Spaltenfilter aktiv" : "";
+        TxtStatusBar.Text = $"{filtered.Count} von {_currentYearTransactions.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo}{filterInfo}.";
+    }
+
+    private void BtnColumnFilter_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { Tag: string header }) return;
+
+        var distinctValues = _currentYearTransactions
+            .Select(tx => GetColumnFilterValue(tx, header))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(v => v, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        var activeSet = _columnFilters.TryGetValue(header, out var existing)
+            ? new System.Collections.Generic.HashSet<string>(existing, StringComparer.Ordinal)
+            : new System.Collections.Generic.HashSet<string>(distinctValues, StringComparer.Ordinal);
+
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = (UIElement)sender,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true
+        };
+
+        var root = new StackPanel { Width = 260 };
+        var search = new TextBox { Height = 26, Margin = new Thickness(0, 0, 0, 6), ToolTip = "Werte durchsuchen..." };
+        var checkBoxes = distinctValues.Select(v => new CheckBox
+        {
+            Content = string.IsNullOrEmpty(v) ? "(Leer)" : v,
+            Tag = v,
+            IsChecked = activeSet.Contains(v),
+            Margin = new Thickness(2, 2, 2, 2)
+        }).ToList();
+
+        var listPanel = new StackPanel();
+        foreach (var cb in checkBoxes) listPanel.Children.Add(cb);
+        search.TextChanged += (_, _) =>
+        {
+            string q = search.Text.Trim();
+            foreach (var cb in checkBoxes)
+                cb.Visibility = string.IsNullOrEmpty(q) || cb.Content.ToString()!.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+        };
+
+        var btnBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        var btnClear = new Button { Content = "Alle", Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0) };
+        var btnApply = new Button { Content = "Übernehmen", Padding = new Thickness(10, 3, 10, 3), FontWeight = FontWeights.SemiBold };
+        btnClear.Click += (_, _) =>
+        {
+            _columnFilters.Remove(header);
+            ApplyGridColumnFilters();
+            popup.IsOpen = false;
+        };
+        btnApply.Click += (_, _) =>
+        {
+            var chosen = checkBoxes.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToHashSet(StringComparer.Ordinal);
+            if (chosen.Count == distinctValues.Count) _columnFilters.Remove(header);
+            else _columnFilters[header] = chosen;
+            ApplyGridColumnFilters();
+            popup.IsOpen = false;
+        };
+
+        btnBar.Children.Add(btnClear);
+        btnBar.Children.Add(btnApply);
+        root.Children.Add(search);
+        root.Children.Add(new ScrollViewer { Content = listPanel, MaxHeight = 230, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        root.Children.Add(btnBar);
+
+        popup.Child = new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CBD5E1")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10),
+            Child = root
+        };
+        popup.IsOpen = true;
     }
 
     private void CommandFind_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
@@ -1270,5 +1382,76 @@ public partial class MainWindow : Window
         }
 
     }
+
+    private async void BtnOpenHtmlPreview_Click(object sender, RoutedEventArgs e)
+    {
+        string targetFolder = AppSession.Config.HtmlReportRelativeFolder?.Trim().Trim('/') ?? "";
+        if (string.IsNullOrWhiteSpace(targetFolder) || AppSession.Storage == null)
+        {
+            MessageBox.Show(
+                "Bitte zuerst in den Einstellungen einen Zielordner für die HTML-Finanzübersicht festlegen.",
+                "HTML-Übersicht",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+
+            // Zuerst die reguläre Export-Methode ausführen, damit die Datei im Zielordner aktuell ist
+            bool exported = await AppSession.ExportInteractiveHtmlReportAsync(forceEvenIfUnchanged: true);
+            if (!exported)
+            {
+                MessageBox.Show(
+                    $"Die HTML-Übersicht konnte nicht im Ordner '{targetFolder}' gespeichert werden.",
+                    "HTML-Übersicht",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var htmlFiles = (await AppSession.Storage.ListFilesAsync(targetFolder))
+                .Where(f => f.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (htmlFiles.Count == 0)
+            {
+                MessageBox.Show(
+                    $"Im Ordner '{targetFolder}' wurde keine HTML-Datei gefunden.",
+                    "HTML-Übersicht",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            int selectedYear = CmbYears.SelectedItem is int y ? y : DateTime.Today.Year;
+            string relHtml = htmlFiles.FirstOrDefault(f => f.Contains(selectedYear.ToString(), StringComparison.Ordinal))
+                             ?? htmlFiles[0];
+
+            // Immer den frisch geschriebenen Inhalt aus dem Speicher laden, nie eine alte Browser-/Temp-Kopie
+            byte[] freshBytes = await AppSession.Storage.ReadFileBytesAsync(relHtml);
+            string openPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(relHtml));
+            await File.WriteAllBytesAsync(openPath, freshBytes);
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(openPath)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("HTML-Übersicht konnte nicht geöffnet werden:\n\n" + ex.Message,
+                "HTML-Übersicht", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = previousCursor;
+        }
+    }
+
+
 
 }

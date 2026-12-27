@@ -277,7 +277,8 @@ public static class InteractiveHtmlReportBuilder
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
       <h2 style="border:none;margin:0;padding:0;">🔬 Interaktive Detail-Auswertung (__YEAR__)</h2>
       <div class="col-toggles" style="margin:0;">
-        <button type="button" class="active" data-preset="dept_cat" onclick="setAnalyticsPreset(this,'dept_cat')">Bereich + Kategorie</button>
+        <!-- Erster Preset-Button passend zur einfachen Kategorie-Gruppierung -->
+        <button type="button" class="active" data-preset="cat" onclick="setAnalyticsPreset(this,'cat')">Kategorien</button>
         <button type="button" data-preset="sphere" onclick="setAnalyticsPreset(this,'sphere')">Steuersphären</button>
         <button type="button" data-preset="dept" onclick="setAnalyticsPreset(this,'dept')">Bereiche</button>
         <button type="button" data-preset="month" onclick="setAnalyticsPreset(this,'month')">Monatsverlauf</button>
@@ -286,16 +287,17 @@ public static class InteractiveHtmlReportBuilder
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid #e2e8f0;">
       <span style="font-size:12px;font-weight:700;color:#475569;">Gruppieren:</span>
+      <!-- Nur einfache Gruppierungen ohne kombinierte Pfeil-Auswahl -->
       <select id="selGroupBy" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;">
-        <option value="dept_cat">Bereich → Kategorie</option>
-        <option value="sphere_cat">Steuersphäre → Kategorie</option>
+        <option value="cat">Kategorie</option>
         <option value="sphere">Steuersphäre</option>
         <option value="dept">Bereich (Abteilung)</option>
-        <option value="cat">Kategorie</option>
         <option value="month">Monat (Jan–Dez)</option>
         <option value="partner">Empfänger / Partner</option>
         <option value="account">Konto</option>
       </select>
+      <!-- Nur einfache Gruppierungen ohne kombinierte Pfeil-Auswahl -->
+
       <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Sphäre:</span>
       <select id="selFilterSphere" onchange="renderAnalytics()" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;"><option value="">Alle Sphären</option></select>
       <span style="font-size:12px;font-weight:700;color:#475569;margin-left:6px;">Filter Bereich:</span>
@@ -405,16 +407,32 @@ function filterJournalByTerm(term) {
   renderJournal();
   document.getElementById('cardJournal').scrollIntoView({ behavior: 'smooth' });
 }
+let savedAnaTransfersBeforeGeldtransfer = null;
+
 function renderAnalytics() {
   const mode = document.getElementById('selGroupBy').value;
   const fSphere = document.getElementById('selFilterSphere').value;
   const fDept = document.getElementById('selFilterDept').value;
-  const incTrf = document.getElementById('chkAnaTransfers').checked;
-  const months = ['01 Jan','02 Feb','03 Mär','04 Apr','05 Mai','06 Jun','07 Jul','08 Aug','09 Sep','10 Okt','11 Nov','12 Dez'];
+  const chkTrf = document.getElementById('chkAnaTransfers');
 
+  // Bei expliziter Auswahl von Geldtransfer / Neutral Haken automatisch aktivieren und vorherigen Zustand merken
+  const sphereWantsTransfer = fSphere.toLowerCase().includes('geldtransfer') || fSphere.toLowerCase().includes('umbuchung');
+  if (sphereWantsTransfer) {
+    if (savedAnaTransfersBeforeGeldtransfer === null) {
+      savedAnaTransfersBeforeGeldtransfer = chkTrf.checked;
+    }
+    chkTrf.checked = true;
+  } else if (savedAnaTransfersBeforeGeldtransfer !== null) {
+    chkTrf.checked = savedAnaTransfersBeforeGeldtransfer;
+    savedAnaTransfersBeforeGeldtransfer = null;
+  }
+
+  const incTrf = chkTrf.checked;
+  const months = ['01 Jan','02 Feb','03 Mär','04 Apr','05 Mai','06 Jun','07 Jul','08 Aug','09 Sep','10 Okt','11 Nov','12 Dez'];
+  const isTransferRow = r => (r.sphere || '').toLowerCase().includes('geldtransfer') || (r.sphere || '').toLowerCase().includes('umbuchung');
+
+  // Nur nach Sphäre und Bereich filtern; Umbuchungen bleiben wie oben immer als Zeile sichtbar
   const filtered = DATA.journal.filter(r => {
-    const isTrf = (r.sphere || '').toLowerCase().includes('geldtransfer') || (r.sphere || '').toLowerCase().includes('umbuchung');
-    if (!incTrf && isTrf) return false;
     if (fSphere && r.sphere !== fSphere) return false;
     if (fDept && r.dept !== fDept) return false;
     return true;
@@ -422,29 +440,55 @@ function renderAnalytics() {
 
   const map = new Map();
   filtered.forEach(r => {
-    const d = r.dept || '(Ohne Bereich)', c = r.cat || '(Nicht kategorisiert)', s = r.sphere || '(Ohne Sphäre)';
     const mIdx = parseInt((r.date || '01.01').split('.')[1], 10) - 1;
-    const key = mode === 'dept_cat' ? `${d} → ${c}`
-              : mode === 'sphere_cat' ? `${s} → ${c}`
-              : mode === 'sphere' ? s
-              : mode === 'dept' ? d
-              : mode === 'cat' ? c
+    const trf = isTransferRow(r);
+    const key = mode === 'sphere' ? (r.sphere || '(Ohne Sphäre)')
+              : mode === 'dept' ? (r.dept || '(Ohne Bereich)')
+              : mode === 'cat' ? (r.cat || '(Nicht kategorisiert)')
               : mode === 'month' ? (months[mIdx] || 'Unbekannt')
               : mode === 'partner' ? (r.partner || '(Ohne Partner)')
               : (r.account || '(Ohne Konto)');
-    const searchKey = mode === 'dept_cat' ? (r.cat || r.dept) : mode === 'sphere_cat' ? (r.cat || r.sphere) : key;
-    if (!map.has(key)) map.set(key, { key, searchKey, count: 0, out: 0, inc: 0 });
+
+    if (!map.has(key)) map.set(key, { key, count: 0, out: 0, inc: 0, hasTransfer: false, hasRegular: false });
     const g = map.get(key);
     g.count++;
+    if (trf) g.hasTransfer = true; else g.hasRegular = true;
     if (r.amount < 0) g.out += Math.abs(r.amount); else g.inc += r.amount;
   });
 
-  const list = [...map.values()].sort((a, b) => mode === 'month' ? a.key.localeCompare(b.key) : (b.out + b.inc) - (a.out + a.inc));
-  const totOut = list.reduce((s, x) => s + x.out, 0), totInc = list.reduce((s, x) => s + x.inc, 0), totCnt = list.reduce((s, x) => s + x.count, 0);
+  // Summen & Ausgaben-Anteil berücksichtigen Umbuchungen nur, wenn der Haken gesetzt ist
+  let totOut = 0, totInc = 0, totCnt = 0;
+  filtered.forEach(r => {
+    if (!incTrf && isTransferRow(r)) return;
+    totCnt++;
+    if (r.amount < 0) totOut += Math.abs(r.amount); else totInc += r.amount;
+  });
+
+    const getBottomRank = g => {
+    const onlyTransfer = g.hasTransfer && !g.hasRegular;
+    const low = (g.key || '').toLowerCase();
+    // 2 = reine Umbuchungen ganz nach unten, 1 = Nicht kategorisiert / (Ohne ...) direkt darüber, 0 = reguläre Gruppen
+    if (onlyTransfer || low.includes('geldtransfer') || low.includes('umbuchung')) return 2;
+    if (low.includes('nicht kategorisiert') || low.startsWith('(ohne ')) return 1;
+    return 0;
+  };
+
+  const list = [...map.values()].sort((a, b) => {
+    const rankDiff = getBottomRank(a) - getBottomRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return mode === 'month' ? a.key.localeCompare(b.key) : (b.out + b.inc) - (a.out + a.inc);
+  });
+
   document.getElementById('tbAnalytics').innerHTML = list.map(g => {
-    const sal = g.inc - g.out, pct = totOut > 0 ? ((g.out / totOut) * 100).toFixed(1) + ' %' : '—';
-    return `<tr style="cursor:pointer;" onclick="filterJournalByTerm('${g.searchKey.replace(/'/g, "\\'")}')"><td><strong>${g.key}</strong></td><td class="num">${g.count}</td><td class="num neg">${fmt(g.out)}</td><td class="num pos">${fmt(g.inc)}</td><td class="num ${sal>=0?'pos':'neg'}">${fmt(sal)}</td><td class="num" style="color:#64748b;">${pct}</td></tr>`;
-  }).join('') + `<tr class="sumrow"><td>Gesamt (Auswahl)</td><td class="num">${totCnt}</td><td class="num neg">${fmt(totOut)}</td><td class="num pos">${fmt(totInc)}</td><td class="num ${(totInc-totOut)>=0?'pos':'neg'}">${fmt(totInc-totOut)}</td><td class="num">100 %</td></tr>`;
+    const rank = getBottomRank(g);
+    const onlyTransfer = g.hasTransfer && !g.hasRegular;
+    const countedInSum = incTrf || !onlyTransfer;
+    const sal = g.inc - g.out;
+    const pct = (countedInSum && totOut > 0) ? ((g.out / totOut) * 100).toFixed(1) + ' %' : '—';
+    const safeKey = g.key.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const rowClass = rank === 2 ? 'special' : (rank === 1 ? 'uncat' : '');
+    return `<tr class="${rowClass}" style="cursor:pointer;" onclick="filterJournalByTerm('${safeKey}')"><td><strong>${g.key}</strong></td><td class="num">${g.count}</td><td class="num neg">${fmt(g.out)}</td><td class="num pos">${fmt(g.inc)}</td><td class="num ${sal>=0?'pos':'neg'}">${fmt(sal)}</td><td class="num" style="color:#64748b;">${pct}</td></tr>`;
+  }).join('') + `<tr class="sumrow"><td>${incTrf ? 'Gesamt (inkl. Umbuchungen)' : 'Gesamt (ohne Umbuchungen)'}</td><td class="num">${totCnt}</td><td class="num neg">${fmt(totOut)}</td><td class="num pos">${fmt(totInc)}</td><td class="num ${(totInc-totOut)>=0?'pos':'neg'}">${fmt(totInc-totOut)}</td><td class="num">100 %</td></tr>`;
 }
 
 initAccountDropdown();

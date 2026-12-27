@@ -59,12 +59,17 @@
 
                 <!-- Header-Aktionsbuttons -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="HTML-Übersicht" Height="34" Padding="12,0" Margin="0,0,8,0"
+                            Background="#334155" Foreground="White" FontWeight="SemiBold" BorderThickness="0"
+                            ToolTip="Abgelegte HTML-Finanzübersicht im Standardbrowser öffnen"
+                            Click="BtnOpenHtmlPreview_Click"/>
                     <Button x:Name="BtnInboxCounter" Content="📥 Neue Belege (0)" Height="34" Padding="12,0" Margin="0,0,8,0"
                             Background="#1D4ED8" Foreground="White" FontWeight="SemiBold" BorderThickness="0" Click="BtnOpenReceiptInbox_Click"/>
                     <Button Content="Bankumsätze abrufen (FinTS)" Height="34" Padding="14,0" Margin="0,0,8,0"
                             Background="{DynamicResource ThemePrimaryBrush}" Foreground="{DynamicResource ThemePrimaryForegroundBrush}"
                             FontWeight="Bold" BorderThickness="0" Click="BtnSyncBank_Click"/>
                 </StackPanel>
+
             </Grid>
         </Border>
 
@@ -225,6 +230,32 @@
                             </Style.Triggers>
                         </Style>
                     </DataGrid.CellStyle>
+
+                    <!-- Excel-artiger Filterbutton (▾) in jedem Spaltenkopf mit größerer Klickfläche -->
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="MinHeight" Value="30"/>
+                            <Setter Property="ContentTemplate">
+                                <Setter.Value>
+                                    <DataTemplate>
+                                        <DockPanel LastChildFill="True">
+                                            <Button DockPanel.Dock="Right" Content="▾"
+                                                    MinWidth="24" MinHeight="24" Padding="6,2" Margin="6,0,0,0"
+                                                    FontSize="14" FontWeight="Bold"
+                                                    Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                    Foreground="#1E293B" Cursor="Hand"
+                                                    Tag="{Binding}"
+                                                    ToolTip="Spalte filtern"
+                                                    Click="BtnColumnFilter_Click"/>
+                                            <TextBlock Text="{Binding}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
 
                     <DataGrid.Columns>
                         <!-- Spalte: Fortlaufende Jahresnummer wie im HTML-Bericht -->
