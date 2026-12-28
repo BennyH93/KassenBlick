@@ -240,14 +240,6 @@
                                 <Setter.Value>
                                     <DataTemplate>
                                         <DockPanel LastChildFill="True">
-                                            <Button DockPanel.Dock="Right" Content="▾"
-                                                    MinWidth="24" MinHeight="24" Padding="6,2" Margin="6,0,0,0"
-                                                    FontSize="14" FontWeight="Bold"
-                                                    Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1"
-                                                    Foreground="#1E293B" Cursor="Hand"
-                                                    Tag="{Binding}"
-                                                    ToolTip="Spalte filtern"
-                                                    Click="BtnColumnFilter_Click"/>
                                             <TextBlock Text="{Binding}" VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>

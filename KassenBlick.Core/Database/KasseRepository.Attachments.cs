@@ -234,6 +234,61 @@ public partial class KasseRepository
         tx.Commit();
     }
 
+    // --- Shared transaction-mapping helpers (aus Queries.cs verlagert, um Duplicate-Code zu eliminieren) ---
+    private static TransactionEntry MapTransaction(SqliteDataReader r) => new()
+    {
+        Id = SafeString(r, "Id"),
+        BankAccountId = SafeString(r, "BankAccountId"),
+        ExternalTransactionHash = SafeString(r, "ExternalTransactionHash"),
+        BookingDate = SafeDate(r, "BookingDate") ?? DateTime.Today,
+        ValueDate = SafeDate(r, "ValueDate") ?? DateTime.Today,
+        Amount = Convert.ToDecimal(r.GetDouble(r.GetOrdinal("Amount"))),
+        PartnerName = SafeString(r, "PartnerName"),
+        PartnerIban = SafeString(r, "PartnerIban"),
+        Purpose = SafeString(r, "Purpose"),
+        CategoryId = SafeString(r, "CategoryId"),
+        Sphere = SafeString(r, "Sphere"),
+        CategoryName = SafeString(r, "CategoryName"),
+        Department = string.IsNullOrWhiteSpace(SafeString(r, "Department")) ? "" : SafeString(r, "Department"),
+        ApprovedBy = SafeString(r, "ApprovedBy"),
+        InternalNotes = SafeString(r, "InternalNotes"),
+        IsEigenbeleg = SafeInt(r, "IsEigenbeleg") == 1,
+        Status = (BookingStatus)SafeInt(r, "Status"),
+        LockedAt = SafeDate(r, "LockedAt"),
+        LockedBy = SafeString(r, "LockedBy"),
+        StornoOfTransactionId = SafeString(r, "StornoOfTransactionId"),
+        CreatedAt = SafeDate(r, "CreatedAt") ?? DateTime.UtcNow,
+        UpdatedAt = SafeDate(r, "UpdatedAt") ?? DateTime.UtcNow,
+        PartnerBic = SafeString(r, "PartnerBic"),
+        BookingText = SafeString(r, "BookingText"),
+        EndToEndId = SafeString(r, "EndToEndId"),
+        MandateId = SafeString(r, "MandateId"),
+        CustomerRef = SafeString(r, "CustomerRef"),
+        UltimatePartnerName = SafeString(r, "UltimatePartnerName"),
+        IsStorno = SafeInt(r, "IsStorno") == 1,
+        RawBankData = SafeString(r, "RawBankData"),
+        HasActiveAttachment = SafeInt(r, "HasActiveAttachment") == 1,
+        InvoiceNumber = SafeString(r, "InvoiceNumber"),
+        InvoiceDate = SafeDate(r, "InvoiceDate"),
+        DocumentType = SafeString(r, "DocumentType"),
+        CustomerNumber = SafeString(r, "CustomerNumber")
+    };
+
+    private static DateTime? SafeDate(SqliteDataReader r, string col)
+    {
+        string raw = SafeString(r, col);
+        return DateTime.TryParse(raw, null, DateTimeStyles.RoundtripKind, out var dt) ? dt : null;
+    }
+
+    private static string SafeString(SqliteDataReader r, string col) => Enumerable.Range(0, r.FieldCount).Any(i => r.GetName(i).Equals(col, StringComparison.OrdinalIgnoreCase)) && !r.IsDBNull(r.GetOrdinal(col))
+        ? r.GetString(r.GetOrdinal(col))
+        : "";
+
+    private static int SafeInt(SqliteDataReader r, string col) => Enumerable.Range(0, r.FieldCount).Any(i => r.GetName(i).Equals(col, StringComparison.OrdinalIgnoreCase)) && !r.IsDBNull(r.GetOrdinal(col))
+        ? r.GetInt32(r.GetOrdinal(col))
+        : 0;
+
+    // ------------------------------------------------------------
     private static ReceiptAttachment MapAttachment(SqliteDataReader reader) => new()
     {
         Id = SafeString(reader, "Id"),
