@@ -1,0 +1,91 @@
+{
+  "version": 3,
+  "writtenAt": 1798473973868,
+  "workflowSchema": "exact-task-v1",
+  "toolAggregates": {
+    "read": {
+      "tool": "read",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 5
+    },
+    "shell": {
+      "tool": "shell",
+      "count": 40,
+      "successCount": 40,
+      "failureCount": 0,
+      "totalDuration": 23522
+    },
+    "write": {
+      "tool": "write",
+      "count": 6,
+      "successCount": 6,
+      "failureCount": 0,
+      "totalDuration": 29
+    }
+  },
+  "activeAgent": {
+    "ses_d42cfbe57ffdM8IvnsDZx4OnlG": "build"
+  },
+  "delegationChains": {},
+  "agentSessions": {
+    "ses_d42cfbe57ffdM8IvnsDZx4OnlG": {
+      "agentName": "build",
+      "lastToolCallTime": 1798473973867,
+      "lastAgentEventTime": 1798473973866,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "build": 1
+      },
+      "windows": {
+        "build:1": {
+          "id": 1,
+          "agentName": "build",
+          "startedAtMs": 1798473868330,
+          "toolCalls": 0,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1798473973867,
+          "recentToolCalls": [],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "b10eda266944"
+    }
+  }
+}
