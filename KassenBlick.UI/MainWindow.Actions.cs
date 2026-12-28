@@ -491,6 +491,12 @@ public partial class MainWindow
     {
         await UpdateService.CheckForUpdatesAsync(silentIfUpToDate: false);
     }
+
+    private async void MenuHelpChangelog_Click(object sender, RoutedEventArgs e)
+    {
+        await UpdateService.ShowChangelogDialogAsync(this);
+    }
+
     private void MenuHelpAbout_Click(object sender, RoutedEventArgs e)
     {
         var about = new AboutWindow { Owner = this };

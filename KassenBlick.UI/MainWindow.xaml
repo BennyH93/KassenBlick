@@ -43,6 +43,7 @@
 
             <MenuItem Header="_Hilfe">
                 <MenuItem Header="Nach Updates suchen..." Click="MenuUpdateCheck_Click"/>
+                <MenuItem Header="Änderungsprotokoll / Was ist neu..." Click="MenuHelpChangelog_Click"/>
                 <Separator/>
                 <MenuItem Header="Über KassenBlick..." Click="MenuHelpAbout_Click"/>
             </MenuItem>
@@ -230,24 +231,6 @@
                             </Style.Triggers>
                         </Style>
                     </DataGrid.CellStyle>
-
-                    <!-- Excel-artiger Filterbutton (▾) in jedem Spaltenkopf mit größerer Klickfläche -->
-                    <DataGrid.ColumnHeaderStyle>
-                        <Style TargetType="DataGridColumnHeader">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="MinHeight" Value="30"/>
-                            <Setter Property="ContentTemplate">
-                                <Setter.Value>
-                                    <DataTemplate>
-                                        <DockPanel LastChildFill="True">
-                                            <TextBlock Text="{Binding}" VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </DataGrid.ColumnHeaderStyle>
 
                     <DataGrid.Columns>
                         <!-- Spalte: Fortlaufende Jahresnummer wie im HTML-Bericht -->

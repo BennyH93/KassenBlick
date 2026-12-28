@@ -15,8 +15,6 @@ namespace KassenBlick.UI;
 
 public partial class MainWindow : Window
 {
-    private System.Collections.Generic.List<TransactionEntry> _currentYearTransactions = new();
-
     private BankAccount? _selectedAccount;
     private TransactionEntry? _selectedTransaction;
     private bool _isDetailsOpen = true;
@@ -341,13 +339,11 @@ public partial class MainWindow : Window
             list = list.Where(t => t.BookingDate.Date >= fromDate && t.BookingDate.Date <= toDate).ToList();
         }
 
-        _currentYearTransactions = list;
-        GridTransactions.ItemsSource = _currentYearTransactions;
+        GridTransactions.ItemsSource = list;
         string rangeInfo = ChkTransitionPeriod.IsChecked == true ? " (inkl. Dez/Jan-Übergangszeit)" : "";
-        TxtStatusBar.Text = $"{_currentYearTransactions.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo} geladen.";
-
-
+        TxtStatusBar.Text = $"{list.Count} Buchung(en) für {CmbYears.SelectedItem}{rangeInfo} geladen.";
     }
+
     private void CommandFind_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
     {
         TxtSearch.Focus();
