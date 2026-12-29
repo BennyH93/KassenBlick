@@ -85,6 +85,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0" Text="Konto:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
@@ -121,11 +122,11 @@
                         Visibility="Collapsed" ToolTip="Neue Einnahme oder Ausgabe (inkl. Beleg/Quittung) erfassen"
                         Click="BtnNewManualBooking_Click"/>
 
-                <!-- Volltext- & Betragssuche -->
+                <!-- Suche -->
                 <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <Grid MinWidth="160" Width="210" Height="32">
                         <TextBox x:Name="TxtSearch" Height="32" Padding="8,5,26,5"
-                                 ToolTip="Volltext- &amp; Betragssuche (Strg+F | Esc = Löschen)"
+                                 ToolTip="Suche (Strg+F | Esc = Löschen). Erweitert = auch Notizen, Freigabe und Belege."
                                  TextChanged="TxtSearch_TextChanged" KeyUp="TxtSearch_KeyUp"/>
                         <Button x:Name="BtnClearSearch" Content="✕" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center"
                                 Margin="0,0,4,0" Background="Transparent" BorderThickness="0" Foreground="#64748B" FontWeight="Bold"
@@ -134,8 +135,16 @@
                     <Button Content="Suchen" Width="64" Height="32" Margin="6,0,8,0" Click="BtnSearch_Click"/>
                 </StackPanel>
 
+                <!-- Erweiterte Suche: eigene Spalte, nie mit Details überlappend -->
+                <CheckBox x:Name="ChkAdvancedSearch" Grid.Column="6" HorizontalAlignment="Left" Width="96" Height="34" VerticalAlignment="Center" Margin="6,0,0,0" VerticalContentAlignment="Center"
+                          ToolTip="Erweiterte Suche: durchsucht auch interne Notizen, Freigabe und angehängte Belegtexte.">
+                    <CheckBox.Content>
+                        <TextBlock Text="Erweiterte&#10;Suche" TextWrapping="Wrap" TextAlignment="Left"/>
+                    </CheckBox.Content>
+                </CheckBox>
+
                 <!-- Details ein-/ausblenden -->
-                <Button x:Name="BtnToggleDetails" Grid.Column="6" Content="Details ▶" Height="32" Padding="10,0"
+                <Button x:Name="BtnToggleDetails" Grid.Column="7" Content="Details ▶" Height="32" Padding="10,0"
                         Background="#F1F5F9" BorderBrush="#CBD5E1" FontWeight="SemiBold"
                         ToolTip="Detail- &amp; Belegbereich rechts ein- oder ausblenden" Click="BtnToggleDetails_Click"/>
             </Grid>

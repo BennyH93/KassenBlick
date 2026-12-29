@@ -304,7 +304,7 @@ public partial class MainWindow : Window
         // Danach Such- und Jahresfilter anwenden (RunningBalance bleibt dabei exakt erhalten!)
         var list = string.IsNullOrWhiteSpace(query)
             ? allAccountTx
-            : AppSession.Repo!.SearchTransactions(_selectedAccount.Id, query);
+            : AppSession.Repo!.SearchTransactions(_selectedAccount.Id, query, ChkAdvancedSearch.IsChecked == true);
 
         if (!string.IsNullOrWhiteSpace(query))
         {
@@ -346,7 +346,8 @@ public partial class MainWindow : Window
     }
 
     private void BtnSearch_Click(object sender, RoutedEventArgs e) => ReloadTransactions();
-    private void TxtSearch_KeyUp(object sender, KeyEventArgs e) { 
+    private void TxtSearch_KeyUp(object sender, KeyEventArgs e)
+    {
         if (e.Key == Key.Enter) ReloadTransactions();
         if (e.Key == Key.Escape) { TxtSearch.Clear(); return; }
     }

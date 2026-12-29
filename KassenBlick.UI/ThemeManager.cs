@@ -101,7 +101,7 @@ public static class ThemeManager
             SoftBg: "#F5F3EF",
             SoftBorder: "#D6D0C6",
             AccentText: "#57534E",
-            SuccessText: "#39845B")
+            SuccessText: "#39845B"),
     };
 
     public static void ApplyTheme(string? themeId)

@@ -68,7 +68,7 @@ public partial class KasseRepository
         return reader.Read() ? MapTransaction(reader) : null;
     }
 
-    public List<TransactionEntry> SearchTransactions(string? accountId = null, string? fullTextQuery = null)
+    public List<TransactionEntry> SearchTransactions(string? accountId = null, string? fullTextQuery = null, bool allFields = true)
     {
         var list = new List<TransactionEntry>();
         using var conn = _db.CreateOpenConnection();
@@ -82,36 +82,43 @@ public partial class KasseRepository
             string ftsQuery = string.Join(" ", tokens);
 
             bool isNumeric = decimal.TryParse(raw.Replace("€", "").Trim(), NumberStyles.Any, CultureInfo.GetCultureInfo("de-DE"), out decimal parsedAmount)
-                              || decimal.TryParse(raw.Replace("€", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out parsedAmount);
+                                          || decimal.TryParse(raw.Replace("€", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out parsedAmount);
 
-            if (isNumeric)
-            {
-                cmd.CommandText = """
-                    SELECT t.*
-                           ,EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
-                    FROM Transactions t
-                    WHERE ($AccountId IS NULL OR t.BankAccountId = $AccountId)
-                      AND (
-                            t.Id IN (SELECT TransactionId FROM SearchIndex WHERE SearchIndex MATCH $Query)
-                            OR ABS(ABS(t.Amount) - ABS($AmountVal)) < 0.005
-                          )
-                    ORDER BY t.BookingDate DESC;
-                    """;
-                cmd.Parameters.AddWithValue("$AmountVal", (double)parsedAmount);
-            }
-            else
-            {
-                cmd.CommandText = """
-                    SELECT t.*
-                           ,EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
-                    FROM Transactions t
-                    WHERE ($AccountId IS NULL OR t.BankAccountId = $AccountId)
-                      AND t.Id IN (SELECT TransactionId FROM SearchIndex WHERE SearchIndex MATCH $Query)
-                    ORDER BY t.BookingDate DESC;
-                    """;
-            }
+            string like = "%" + raw.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            bool hasDate = DateTime.TryParseExact(raw, new[] { "dd.MM.yyyy", "yyyy-MM-dd" },
+                CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out DateTime parsedDate);
 
-            cmd.Parameters.AddWithValue("$Query", ftsQuery);
+            string conditions = """
+                  t.PartnerName LIKE $Like ESCAPE '\'
+               OR t.InternalNotes LIKE $Like ESCAPE '\'
+               OR t.Purpose LIKE $Like ESCAPE '\'
+               OR t.Department LIKE $Like ESCAPE '\'
+               OR t.CategoryName LIKE $Like ESCAPE '\'
+               OR CAST(t.ReportNumber AS TEXT) LIKE $Like ESCAPE '\'
+               OR t.BookingDate LIKE $Like ESCAPE '\'
+               OR ($Date IS NOT NULL AND t.BookingDate = $Date)
+               OR ($AmountMatch = 1 AND ABS(ABS(t.Amount) - ABS($AmountVal)) < 0.005)
+               """;
+
+            if (allFields)
+                conditions += " OR t.Id IN (SELECT TransactionId FROM SearchIndex WHERE SearchIndex MATCH $Query)";
+
+            cmd.CommandText = $"""
+                SELECT t.*
+                       ,EXISTS(SELECT 1 FROM ReceiptAttachments r WHERE r.TransactionId = t.Id AND r.Status = 0) AS HasActiveAttachment
+                FROM Transactions t
+                WHERE ($AccountId IS NULL OR t.BankAccountId = $AccountId)
+                  AND ({conditions})
+                ORDER BY t.BookingDate DESC;
+                """;
+
+            cmd.Parameters.AddWithValue("$Like", like);
+            cmd.Parameters.AddWithValue("$Date", hasDate ? parsedDate.ToString("yyyy-MM-dd") : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("$AmountVal", isNumeric ? (object)(double)parsedAmount : DBNull.Value);
+            cmd.Parameters.AddWithValue("$AmountMatch", isNumeric ? 1 : 0);
+            if (allFields)
+                cmd.Parameters.AddWithValue("$Query", ftsQuery);
+
         }
         else
         {
