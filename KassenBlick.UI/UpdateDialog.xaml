@@ -1,4 +1,4 @@
-<Window x:Class="KassenBlick.UI.UpdateDialog"
+﻿<Window x:Class="KassenBlick.UI.UpdateDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Update verfügbar"
@@ -70,10 +70,14 @@
         <!-- Fußzeile mit Aktionsbuttons -->
         <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,12">
             <Grid>
-                <TextBlock x:Name="TxtFooterHint" Text="Der Download dauert nur wenige Sekunden."
-                           FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtFooterHint" Grid.Column="0" Text="KassenBlick wird nach dem Download automatisch neu gestartet."
+                           FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center" TextWrapping="Wrap"/>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Grid.Column="1">
                     <Button x:Name="BtnSecondary" Content="Später"
                             Height="34" MinWidth="100" Padding="14,0" Margin="0,0,8,0"
                             Background="#E2E8F0" Foreground="#1E293B" FontWeight="SemiBold" BorderThickness="0"
