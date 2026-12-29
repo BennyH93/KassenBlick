@@ -21,6 +21,8 @@ public partial class TransactionDetailWindow : Window
     private bool _coreDataUnlocked;
     public bool HasChanges { get; private set; }
 
+    private bool CanEditReportNumber => _tx.Status == BookingStatus.Draft || _editModeUnlocked || AppSession.Config.ShowFinTsDebugLog;
+
     public TransactionDetailWindow(TransactionEntry tx)
     {
         InitializeComponent();
@@ -83,8 +85,8 @@ public partial class TransactionDetailWindow : Window
 
 
         TxtNotes.Text = _tx.InternalNotes;
-        TxtReportNumber.Text = _tx.EffectiveReportNumber > 0
-            ? _tx.EffectiveReportNumber.ToString(CultureInfo.InvariantCulture)
+        TxtReportNumber.Text = _tx.ReportNumber > 0
+            ? _tx.ReportNumber.ToString(CultureInfo.InvariantCulture)
             : "";
 
     }
@@ -120,9 +122,8 @@ public partial class TransactionDetailWindow : Window
             BadgeStatus.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DCFCE7"));
             TxtStatusBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166534"));
         }
-        bool isAdminDebug = AppSession.Config.ShowFinTsDebugLog;
-        TxtReportNumber.IsReadOnly = !isAdminDebug;
-        TxtReportNumber.Background = isAdminDebug
+        TxtReportNumber.IsReadOnly = !CanEditReportNumber;
+        TxtReportNumber.Background = CanEditReportNumber
             ? Brushes.White
             : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F9"));
 
@@ -428,17 +429,13 @@ public partial class TransactionDetailWindow : Window
         var changes = new List<string>();
         string oldCat = _tx.CategoryName, oldApproved = _tx.ApprovedBy, oldNotes = _tx.InternalNotes, oldInv = _tx.InvoiceNumber;
         string oldCustNo = _tx.CustomerNumber;
-        if (AppSession.Config.ShowFinTsDebugLog)
+        if (CanEditReportNumber)
         {
             string rawNr = TxtReportNumber.Text.Trim().TrimStart('#');
-            int? parsedNr = string.IsNullOrEmpty(rawNr)
-                ? null
-                : (int.TryParse(rawNr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int nrVal) && nrVal > 0 ? nrVal : _tx.ManualReportNumber);
-
-            if (parsedNr != _tx.ManualReportNumber)
+            if (int.TryParse(rawNr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int newNr) && newNr > 0 && newNr != _tx.ReportNumber)
             {
-                changes.Add($"Buchungs-Nr.: '{_tx.ManualReportNumber?.ToString() ?? "auto"}' -> '{parsedNr?.ToString() ?? "auto"}'");
-                _tx.ManualReportNumber = parsedNr;
+                changes.Add($"Buchungs-Nr.: '{_tx.ReportNumber:000}' -> '{newNr:000}' (Admin-Korrektur)");
+                _tx.ReportNumber = newNr;
             }
         }
 
@@ -607,10 +604,10 @@ public partial class TransactionDetailWindow : Window
         };
 
         // Prüfen, ob bereits eine aktive Regel auf diese Buchung passt (oder zur IBAN existiert)
-        var existingRule = KassenBlick.Core.Services.RecurringRuleMatcher.FindMatchingRule(previewTx, AppSession.Config.RecurringRules)
+        var existingRule = KassenBlick.Core.Documents.RecurringRuleMatcher.FindMatchingRule(previewTx, AppSession.Config.RecurringRules)
             ?? AppSession.Config.RecurringRules.FirstOrDefault(r => r.IsActive &&
-                KassenBlick.Core.Services.RecurringRuleMatcher.NormalizeIban(r.MatchIban) ==
-                KassenBlick.Core.Services.RecurringRuleMatcher.NormalizeIban(previewTx.PartnerIban));
+                KassenBlick.Core.Documents.RecurringRuleMatcher.NormalizeIban(r.MatchIban) ==
+                KassenBlick.Core.Documents.RecurringRuleMatcher.NormalizeIban(previewTx.PartnerIban));
 
         var currentAttachments = AppSession.Repo!.GetAttachmentsForTransaction(_tx.Id);
         var dlg = new RecurringRuleDialog(existingRule: existingRule, seedTransaction: previewTx, seedAttachments: currentAttachments) { Owner = this };
@@ -623,7 +620,7 @@ public partial class TransactionDetailWindow : Window
         AppSession.Repo.SaveSharedOrgSettings(AppSession.Config, AppSession.CurrentActor);
         AppSession.SaveConfig(AppSession.Config);
 
-        int applied = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+        int applied = KassenBlick.Core.Documents.RecurringRuleMatcher.ApplyRulesToTransactions(
             AppSession.Repo.SearchTransactions(null), AppSession.Config, AppSession.Repo, AppSession.CurrentActor);
 
         if (AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();

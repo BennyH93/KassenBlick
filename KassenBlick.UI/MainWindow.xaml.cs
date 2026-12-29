@@ -271,7 +271,7 @@ public partial class MainWindow : Window
         if (_selectedAccount == null) return;
         string? query = string.IsNullOrWhiteSpace(TxtSearch.Text) ? null : TxtSearch.Text;
 
-        int autoMatched = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+        int autoMatched = KassenBlick.Core.Documents.RecurringRuleMatcher.ApplyRulesToTransactions(
             AppSession.Repo!.SearchTransactions(_selectedAccount.Id, null),
             AppSession.Config,
             AppSession.Repo!,
@@ -299,24 +299,6 @@ public partial class MainWindow : Window
         {
             tx.RunningBalance = running;
             running -= tx.Amount;
-        }
-
-        // Fortlaufende Nummer je Kalenderjahr chronologisch (älteste -> neueste) mit derselben Tagesregel
-        foreach (var yearGroup in allAccountTx.GroupBy(t => t.BookingDate.Year))
-        {
-            var orderedAsc = (reverseDay
-                    ? yearGroup
-                        .OrderBy(t => t.BookingDate.Date)
-                        .ThenByDescending(t => t.CreatedAt)
-                        .ThenByDescending(t => t.Id, StringComparer.Ordinal)
-                    : yearGroup
-                        .OrderBy(t => t.BookingDate.Date)
-                        .ThenBy(t => t.CreatedAt)
-                        .ThenBy(t => t.Id, StringComparer.Ordinal))
-                .ToList();
-
-            for (int i = 0; i < orderedAsc.Count; i++)
-                orderedAsc[i].ReportNumber = i + 1;
         }
 
         // Danach Such- und Jahresfilter anwenden (RunningBalance bleibt dabei exakt erhalten!)

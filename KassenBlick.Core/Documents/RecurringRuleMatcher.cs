@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using KassenBlick.Core.Database;
 using KassenBlick.Core.Models;
 
-namespace KassenBlick.Core.Services;
+namespace KassenBlick.Core.Documents;
 
 public static class RecurringRuleMatcher
 {

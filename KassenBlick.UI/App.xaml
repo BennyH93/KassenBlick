@@ -65,7 +65,7 @@
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#0F766E"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemePrimaryBrush}"/>
                             </Trigger>
                             <!-- '✕'-Button nur einblenden, wenn Maus über dem Feld ist UND das Feld editierbar ist -->
                             <MultiTrigger>

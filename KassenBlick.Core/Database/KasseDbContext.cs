@@ -93,6 +93,7 @@ public class KasseDbContext : IDisposable
                 StornoOfTransactionId TEXT NOT NULL DEFAULT '',
                 CreatedAt TEXT NOT NULL,
                 UpdatedAt TEXT NOT NULL,
+                ReportNumber INTEGER NULL,
                 FOREIGN KEY(BankAccountId) REFERENCES BankAccounts(Id)
             );
 
@@ -163,7 +164,8 @@ public class KasseDbContext : IDisposable
             "ALTER TABLE Transactions ADD COLUMN InvoiceNumber TEXT NOT NULL DEFAULT '';",
             "ALTER TABLE Transactions ADD COLUMN InvoiceDate TEXT;",
             "ALTER TABLE Transactions ADD COLUMN DocumentType TEXT NOT NULL DEFAULT '';",
-            "ALTER TABLE ReceiptAttachments ADD COLUMN DocumentDate TEXT;",
+            "ALTER TABLE Transactions ADD COLUMN ReportNumber INTEGER NULL;",
+            "ALTER TABLE ReceiptAttachments ADD COLUMN DocumentDate TEXT",
             "ALTER TABLE ReceiptAttachments ADD COLUMN PartnerName TEXT NOT NULL DEFAULT '';",
             "ALTER TABLE ReceiptAttachments ADD COLUMN InvoiceNumber TEXT NOT NULL DEFAULT '';",
             "ALTER TABLE ReceiptAttachments ADD COLUMN Purpose TEXT NOT NULL DEFAULT '';",
@@ -182,6 +184,7 @@ public class KasseDbContext : IDisposable
         {
             try { ExecuteNonQuery(sql); } catch { }
         }
+        BackfillReportNumbers();
         // Falls ReceiptAttachments.TransactionId noch NOT NULL ist -> Tabelle einmalig für offene Belege umbauen
         bool txIdIsNotNull = false;
         using (var checkConn = CreateOpenConnection())
@@ -247,6 +250,36 @@ public class KasseDbContext : IDisposable
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
     }
+    private void BackfillReportNumbers()
+    {
+        using var conn = CreateOpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT Id, BankAccountId, substr(BookingDate, 1, 4)
+            FROM Transactions
+            WHERE ReportNumber IS NULL OR ReportNumber = 0
+            ORDER BY BankAccountId, BookingDate, CreatedAt, Id;
+            """;
+        var rows = new List<(string Id, string Account, int Year)>();
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+                rows.Add((r.GetString(0), r.GetString(1), r.GetInt32(2)));
+
+        var counters = new Dictionary<(string Account, int Year), int>();
+        foreach (var row in rows)
+        {
+            var key = (row.Account, row.Year);
+            counters.TryGetValue(key, out int n);
+            counters[key] = ++n;
+
+            using var update = conn.CreateCommand();
+            update.CommandText = "UPDATE Transactions SET ReportNumber = $n WHERE Id = $id;";
+            update.Parameters.AddWithValue("$n", n);
+            update.Parameters.AddWithValue("$id", row.Id);
+            update.ExecuteNonQuery();
+        }
+    }
+
     public void ChangeMasterPassword(string oldPassword, string newPassword)
     {
         var checkBuilder = new SqliteConnectionStringBuilder

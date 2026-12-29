@@ -70,13 +70,6 @@ public class TransactionEntry
     !string.IsNullOrWhiteSpace(Department) &&
     !string.IsNullOrWhiteSpace(CategoryId);
 
-    /// <summary>Optional im Admin-/Debug-Modus manuell überschriebene Jahres-Laufnummer.</summary>
-    public int? ManualReportNumber { get; set; }
-
-    public int EffectiveReportNumber => ManualReportNumber is > 0 ? ManualReportNumber.Value : ReportNumber;
-
-    public string EffectiveReportNumberDisplay => EffectiveReportNumber > 0 ? $"#{EffectiveReportNumber:000}" : "";
-
     /// <summary>Sortierreihenfolge für die kombinierte Status-Spalte: 0 = Beleg fehlt, 1 = Beleg da (Entwurf), 2 = Abgelegt &amp; festgeschrieben.</summary>
     public int StatusSortOrder =>
         IsFiled ? 2 :

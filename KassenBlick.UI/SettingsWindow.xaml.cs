@@ -679,7 +679,7 @@ public partial class SettingsWindow : Window
     private async void BtnRunRecurringRulesNow_Click(object sender, RoutedEventArgs e)
     {
         AppSession.Config.RecurringRules = _recurringRules.ToList();
-        int count = KassenBlick.Core.Services.RecurringRuleMatcher.ApplyRulesToTransactions(
+        int count = KassenBlick.Core.Documents.RecurringRuleMatcher.ApplyRulesToTransactions(
             AppSession.Repo!.SearchTransactions(null), AppSession.Config, AppSession.Repo!, AppSession.CurrentActor);
         if (count > 0 && AppSession.Sync != null) await AppSession.Sync.PushAfterSaveAsync();
         MessageBox.Show($"Regeln geprüft: {count} offene Buchung(en) wurden automatisch ergänzt.", "Daueraufträge angewendet", MessageBoxButton.OK, MessageBoxImage.Information);

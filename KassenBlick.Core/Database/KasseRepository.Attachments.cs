@@ -271,8 +271,9 @@ public partial class KasseRepository
         InvoiceNumber = SafeString(r, "InvoiceNumber"),
         InvoiceDate = SafeDate(r, "InvoiceDate"),
         DocumentType = SafeString(r, "DocumentType"),
-        CustomerNumber = SafeString(r, "CustomerNumber")
-    };
+        CustomerNumber = SafeString(r, "CustomerNumber"),
+                ReportNumber = SafeInt(r, "ReportNumber")
+            };
 
     private static DateTime? SafeDate(SqliteDataReader r, string col)
     {

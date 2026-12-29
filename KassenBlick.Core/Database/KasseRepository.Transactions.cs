@@ -21,6 +21,33 @@ public partial class KasseRepository
         using var conn = _db.CreateOpenConnection();
         using var tx = conn.BeginTransaction();
 
+        bool isNew;
+        int? oldReportNumber;
+        using (var chkCmd = conn.CreateCommand())
+        {
+            chkCmd.Transaction = tx;
+            chkCmd.CommandText = "SELECT ReportNumber FROM Transactions WHERE Id = $id;";
+            chkCmd.Parameters.AddWithValue("$id", entry.Id);
+            object? nr = chkCmd.ExecuteScalar();
+            isNew = nr is null or DBNull;
+            oldReportNumber = isNew ? null : Convert.ToInt32(nr);
+        }
+
+        if (entry.ReportNumber <= 0)
+        {
+            using var nrCmd = conn.CreateCommand();
+            nrCmd.Transaction = tx;
+            nrCmd.CommandText = "SELECT COALESCE(MAX(ReportNumber), 0) FROM Transactions WHERE BankAccountId = $a AND substr(BookingDate, 1, 4) = $y AND Id <> $id;";
+            nrCmd.Parameters.AddWithValue("$a", entry.BankAccountId);
+            nrCmd.Parameters.AddWithValue("$y", entry.BookingDate.ToString("yyyy"));
+            nrCmd.Parameters.AddWithValue("$id", entry.Id);
+            entry.ReportNumber = Convert.ToInt32(nrCmd.ExecuteScalar() ?? 0) + 1;
+        }
+        else if (!isNew && oldReportNumber != entry.ReportNumber)
+        {
+            ShiftNumberSeries(conn, tx, entry, oldReportNumber.Value, entry.ReportNumber);
+        }
+
         using (var checkCmd = conn.CreateCommand())
         {
             checkCmd.Transaction = tx;
@@ -47,6 +74,7 @@ public partial class KasseRepository
                         InvoiceDate = $InvoiceDate,
                         DocumentType = $DocumentType,
                         CustomerNumber = $CustomerNumber,
+                        ReportNumber = $ReportNumber,
                         UpdatedAt = $UpdatedAt
                     WHERE Id = $Id;
                     """;
@@ -64,6 +92,7 @@ public partial class KasseRepository
                 updateLockedCmd.Parameters.AddWithValue("$InvoiceDate", entry.InvoiceDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
                 updateLockedCmd.Parameters.AddWithValue("$DocumentType", entry.DocumentType ?? "");
                 updateLockedCmd.Parameters.AddWithValue("$CustomerNumber", entry.CustomerNumber ?? "");
+                updateLockedCmd.Parameters.AddWithValue("$ReportNumber", entry.ReportNumber);
                 updateLockedCmd.Parameters.AddWithValue("$UpdatedAt", DateTime.UtcNow.ToString("O"));
                 updateLockedCmd.Parameters.AddWithValue("$Id", entry.Id);
                 updateLockedCmd.ExecuteNonQuery();
@@ -86,7 +115,7 @@ public partial class KasseRepository
                 Purpose, CategoryId, Sphere, CategoryName,
                 ApprovedBy, InternalNotes, IsEigenbeleg, Status, LockedAt, LockedBy,
                 StornoOfTransactionId, CreatedAt, UpdatedAt, Department,
-                InvoiceNumber, InvoiceDate, DocumentType, CustomerNumber
+                InvoiceNumber, InvoiceDate, DocumentType, CustomerNumber, ReportNumber
             ) VALUES (
                 $Id, $BankAccountId, $ExternalTransactionHash, $BookingDate, $ValueDate, $Amount,
                 $PartnerName, $PartnerIban, $PartnerBic, $BookingText, $EndToEndId, $MandateId,
@@ -94,7 +123,7 @@ public partial class KasseRepository
                 $Purpose, $CategoryId, $Sphere, $CategoryName,
                 $ApprovedBy, $InternalNotes, $IsEigenbeleg, $Status, $LockedAt, $LockedBy,
                 $StornoOfTransactionId, $CreatedAt, $UpdatedAt, $Department,
-                $InvoiceNumber, $InvoiceDate, $DocumentType, $CustomerNumber
+                $InvoiceNumber, $InvoiceDate, $DocumentType, $CustomerNumber, $ReportNumber
             )
             ON CONFLICT(Id) DO UPDATE SET
                 CategoryId = excluded.CategoryId,
@@ -119,7 +148,8 @@ public partial class KasseRepository
                 InvoiceNumber = excluded.InvoiceNumber,
                 InvoiceDate = excluded.InvoiceDate,
                 DocumentType = excluded.DocumentType,
-                CustomerNumber = excluded.CustomerNumber;
+                CustomerNumber = excluded.CustomerNumber,
+                ReportNumber = excluded.ReportNumber;
             """;
 
         BindTransactionParameters(cmd, entry);
@@ -136,6 +166,7 @@ public partial class KasseRepository
         cmd.Parameters.AddWithValue("$InvoiceDate", entry.InvoiceDate?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
         cmd.Parameters.AddWithValue("$DocumentType", entry.DocumentType ?? "");
         cmd.Parameters.AddWithValue("$CustomerNumber", entry.CustomerNumber ?? "");
+        cmd.Parameters.AddWithValue("$ReportNumber", entry.ReportNumber);
 
         cmd.ExecuteNonQuery();
 
@@ -144,6 +175,22 @@ public partial class KasseRepository
         tx.Commit();
     }
 
+
+    private void ShiftNumberSeries(SqliteConnection conn, SqliteTransaction tx, TransactionEntry entry, int oldNumber, int newNumber)
+    {
+        string sql = newNumber < oldNumber
+            ? "UPDATE Transactions SET ReportNumber = ReportNumber + 1 WHERE BankAccountId = $a AND substr(BookingDate, 1, 4) = $y AND ReportNumber >= $n AND ReportNumber < $old AND Id <> $id;"
+            : "UPDATE Transactions SET ReportNumber = ReportNumber - 1 WHERE BankAccountId = $a AND substr(BookingDate, 1, 4) = $y AND ReportNumber > $old AND ReportNumber <= $n AND Id <> $id;";
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("$a", entry.BankAccountId);
+        cmd.Parameters.AddWithValue("$y", entry.BookingDate.ToString("yyyy"));
+        cmd.Parameters.AddWithValue("$n", newNumber);
+        cmd.Parameters.AddWithValue("$old", oldNumber);
+        cmd.Parameters.AddWithValue("$id", entry.Id);
+        cmd.ExecuteNonQuery();
+    }
 
     public void EnrichExistingTransactionByHash(string externalHash, TransactionEntry enriched)
     {

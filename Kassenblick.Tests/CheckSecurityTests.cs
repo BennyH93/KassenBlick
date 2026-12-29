@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-namespace CheckSecurity
+namespace KassenBlick.Tests
 {
     [TestClass]
     public class CheckStateMachine

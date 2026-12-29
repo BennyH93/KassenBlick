@@ -80,7 +80,7 @@ public static class InteractiveHtmlReportBuilder
             {
                 run += accTx[i].Amount;
                 runningByTxId[accTx[i].Id] = run;
-                nrByTxId[accTx[i].Id] = i + 1;
+                nrByTxId[accTx[i].Id] = accTx[i].ReportNumber > 0 ? accTx[i].ReportNumber : i + 1;
             }
         }
 

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace CheckSecurity
+namespace KassenBlick.Tests
 {
     [TestMethod]
     public static void TestOCRLargeString()

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
-using KassenBlick.Core.Services;
 using KassenBlick.Core.Database;
 using KassenBlick.Core.Documents;
 using KassenBlick.Core.Models;

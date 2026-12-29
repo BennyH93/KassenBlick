@@ -41,7 +41,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="#0F766E"/>
+                                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource ThemePrimaryBrush}"/>
                                                 <Setter TargetName="CardBorder" Property="BorderThickness" Value="2"/>
                                                 <Setter TargetName="CardBorder" Property="Background" Value="#F0FDFA"/>
                                             </Trigger>
